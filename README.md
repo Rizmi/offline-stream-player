@@ -26,11 +26,11 @@ When you download a livestream VOD to watch offline, you usually lose half the e
 
 ### Key Features
 
-- **YouTube-Style Video Library:** Automatically scans your configured `DOWNLOAD_DIR`, generates cached `480px` thumbnails (`ffmpeg`) and stream metadata (`ffprobe`), tracks resume positions, and surfaces a **Continue Watching** shelf.
-- **Built-In Web Downloader & Queue:** Paste any **YouTube** or **Kick** URL to probe available qualities and download **Video + Live Chat**, **Chat Only**, or **Video Only** directly from the dashboard with live speed, ETA, percentage progress, and cancellation.
-- **Strict Drive Isolation:** All media files, `.part` fragments, `TMPDIR` temp files, thumbnails, metadata, and watch history stay strictly inside `DOWNLOAD_DIR` (`<DOWNLOAD_DIR>/.osp-cache/`)—never cluttering your OS/NVMe drive.
-- **Theater Watch View:** Smooth `HTTP 206 Partial Content` byte-range streaming for instant seeking on multi-hour 4K/1440p VODs, auto-hiding studio top HUD, playback speed control, and server-synced auto-resume.
-- **Synchronized & Mergeable Chat Replay:** Supports raw YouTube `.live_chat.json` and Kick `.chat.json`, 1-click chat pairing, **multi-part chat merging** (e.g. combining split Kick VOD chats onto a full YouTube recording), timestamp click-to-seek, and an **Images: Off/On** toggle with automatic offline circuit-breaking.
+- **YouTube-Style Video Library:** Automatically scans your configured `DOWNLOAD_DIR`, generates cached `480px` thumbnails (`ffmpeg`) and stream metadata (`ffprobe`), tracks resume positions, and surfaces a **Continue Watching** shelf with quick removal.
+- **Built-In Web Downloader & Queue:** Paste any **YouTube** or **Kick** URL to probe available qualities and download **Video + Live Chat**, **Chat Only**, or **Video Only** directly from the dashboard with live speed, ETA, post-processing status, expandable logs, cancellation, and optional YouTube cookie support (browser cookies including Zen/Firefox/Chrome or `cookies.txt`).
+- **Strict Drive Isolation & Local Image Cache:** All media files, `.part` fragments, `TMPDIR` temp files, thumbnails, metadata, watch history, Kick avatar lookups, and cached chat images (avatars, badges, emojis/emotes) stay strictly inside `DOWNLOAD_DIR` (`<DOWNLOAD_DIR>/.osp-cache/`)—fetched once and served offline thereafter.
+- **Theater Watch View & LAN Streaming:** Smooth `HTTP 206 Partial Content` byte-range streaming for instant seeking on multi-hour 4K/1440p VODs, auto-hiding studio top HUD, **Video + Chat fullscreen**, mouse & touch-draggable split resizing (portrait and landscape), playback speed control, server-synced auto-resume, and `--lan` mode to stream over local Wi-Fi to phones and other laptops.
+- **Synchronized & Mergeable Chat Replay:** Supports raw YouTube `.live_chat.json` and Kick `.chat.json` (with chatter profile images), live **Sync offset** controls, 1-click chat pairing, **multi-part chat merging** (e.g. combining split Kick VOD chats onto a full YouTube recording), timestamp click-to-seek, and an **Images: Off/On/Cached** toggle.
 
 ### Download Queue
 
@@ -81,6 +81,12 @@ start.bat
 
 Open **`http://127.0.0.1:8765`** in your browser.
 
+**Local Network (LAN) Streaming:**
+Pass `--lan` to bind to `0.0.0.0` for that session and print your local network URL so you can watch from your phone or another laptop on the same Wi-Fi without editing `.env`:
+```bash
+bash start.sh --lan    # or: python3 app.py --lan / start.bat --lan
+```
+
 ---
 
 ## Configuration Reference (`.env`)
@@ -95,6 +101,8 @@ Open **`http://127.0.0.1:8765`** in your browser.
 | `YT_QUALITY` | `bestvideo+bestaudio/best` | Default `yt-dlp` format selector (also editable via Settings dropdown) |
 | `YT_FORMAT` | `mkv` | Default output container (`mkv`, `mp4`, `webm`) |
 | `YT_CONCURRENT_FRAGMENTS` | `4` | `yt-dlp -N` concurrent fragment downloads |
+| `YT_COOKIES_FROM_BROWSER` | *(optional)* | Browser to extract YouTube cookies from (`zen`, `firefox`, `chrome`, `chromium`, `brave`, `edge`, `vivaldi`, `opera`, `safari`) |
+| `YT_COOKIES_FILE` | *(optional)* | Path to a Netscape `cookies.txt` file (overrides `YT_COOKIES_FROM_BROWSER` when set) |
 | `KICK_CHAT_WORKERS` | `1` | Worker count for Kick chat history pagination |
 | `KICK_REQUEST_DELAY` | `0.25` | Minimum delay (seconds) between Kick chat API requests |
 | `THUMBNAIL_SEEK_SEC` | `120` | Seek timestamp (seconds) used for `ffmpeg` thumbnail extraction |
@@ -118,13 +126,15 @@ You can edit all of these directly from the **Settings** modal inside the web UI
 │   ├── library.py      # Top-level media scanner, ffprobe/ffmpeg cache, history & pairings
 │   ├── downloader.py   # Unified YouTube & Kick downloader + background job queue
 │   ├── chat.py         # Chat parser & multi-part chat merger
+│   ├── health.py       # Startup dependency & storage health checks
+│   ├── image_cache.py  # Local disk cache for chat avatars, badges, and emojis
 │   └── server.py       # ThreadingHTTPServer (206 range streaming + REST API)
 └── static/
     ├── index.html      # Library Dashboard, Theater Watch View & Modals
-    ├── styles.css      # Dark studio UI styling
+    ├── styles.css      # Dark studio & mobile-responsive UI styling
     ├── app.js          # Library, Queue, Merge & Settings controller
-    ├── watch.js        # Theater player, speed, HUD auto-hide & resume sync
-    └── chat.js         # Synced chat renderer & external image circuit breaker
+    ├── watch.js        # Theater player, Video+Chat fullscreen, resize & resume sync
+    └── chat.js         # Synced chat renderer, offset control & local image cache integration
 ```
 
 ---

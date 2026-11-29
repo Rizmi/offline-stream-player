@@ -20,6 +20,8 @@ export class WatchController {
     this.speedSelect = document.getElementById('speed-select');
     this.chatLabelEl = document.getElementById('hud-chat-label');
     this.toggleChatBtn = document.getElementById('btn-hud-toggle-chat');
+    this.fullscreenBtn = document.getElementById('btn-hud-fullscreen');
+    this.fullscreenLabelEl = document.getElementById('hud-fullscreen-label');
     this.chatSidebar = document.getElementById('chat-sidebar');
     this.resizerEl = document.getElementById('watch-resizer');
 
@@ -58,9 +60,10 @@ export class WatchController {
     this.lastSavedWall = 0;
     this.hudHideTimer = null;
     this.isActive = false;
+    this.pseudoFullscreen = false;
 
     this._bindEvents();
-    this._restoreSidebarWidth();
+    this._restoreSidebarSize();
   }
 
   _bindEvents() {
@@ -74,41 +77,79 @@ export class WatchController {
       }
     });
     this.toggleChatBtn.addEventListener('click', () => this.toggleChat());
+    this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+
+    document.addEventListener('fullscreenchange', () => this._syncFullscreenUI());
+    document.addEventListener('webkitfullscreenchange', () => this._syncFullscreenUI());
 
     this.speedSelect.addEventListener('change', () => {
       this.player.playbackRate = parseFloat(this.speedSelect.value) || 1;
     });
 
-    // Auto-hide HUD on mouse idle
+    // Auto-hide HUD on mouse idle & reveal on touch
     this.stageEl.addEventListener('mousemove', () => this.showHudTemporarily());
     this.stageEl.addEventListener('mouseenter', () => this.showHudTemporarily());
     this.stageEl.addEventListener('mouseleave', () => this.hideHudNow());
+    this.stageEl.addEventListener('touchstart', () => this.showHudTemporarily(), { passive: true });
     this.hudEl.addEventListener('mouseleave', () => this.showHudTemporarily());
 
-    // Resizable chat sidebar
+    // Resizable chat sidebar (pointer events for mouse + touch, both portrait & landscape)
     let dragging = false;
-    this.resizerEl.addEventListener('mousedown', () => {
-      dragging = true;
-      this.resizerEl.classList.add('dragging');
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-    });
-    document.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      const totalWidth = this.viewEl.clientWidth;
-      const nextWidth = totalWidth - e.clientX;
-      if (nextWidth >= 250 && nextWidth <= totalWidth * 0.65) {
-        this.chatSidebar.style.width = `${nextWidth}px`;
-        localStorage.setItem('yt_chat_width', String(nextWidth));
-      }
-    });
-    document.addEventListener('mouseup', () => {
+    let activePointerId = null;
+
+    const endDrag = () => {
       if (!dragging) return;
       dragging = false;
+      activePointerId = null;
       this.resizerEl.classList.remove('dragging');
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+    };
+
+    this.resizerEl.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      activePointerId = e.pointerId;
+      this.resizerEl.classList.add('dragging');
+      if (this.resizerEl.setPointerCapture) {
+        try { this.resizerEl.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      const isCol = getComputedStyle(this.viewEl).flexDirection === 'column';
+      document.body.style.cursor = isCol ? 'row-resize' : 'col-resize';
+      document.body.style.userSelect = 'none';
     });
+
+    const handleMove = (e) => {
+      if (!dragging) return;
+      if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      const rect = this.viewEl.getBoundingClientRect();
+      const isCol = getComputedStyle(this.viewEl).flexDirection === 'column';
+      if (isCol) {
+        const totalH = rect.height;
+        const nextH = Math.round(rect.bottom - e.clientY);
+        const minH = 130;
+        const maxH = Math.max(minH, Math.round(totalH * 0.78));
+        const clamped = Math.max(minH, Math.min(maxH, nextH));
+        this.chatSidebar.style.width = '';
+        this.chatSidebar.style.height = `${clamped}px`;
+        localStorage.setItem('yt_chat_height', String(clamped));
+      } else {
+        const totalW = rect.width;
+        const nextW = Math.round(rect.right - e.clientX);
+        const minW = Math.min(240, Math.round(totalW * 0.45));
+        const maxW = Math.max(minW, Math.round(totalW * 0.65));
+        const clamped = Math.max(minW, Math.min(maxW, nextW));
+        this.chatSidebar.style.height = '';
+        this.chatSidebar.style.width = `${clamped}px`;
+        localStorage.setItem('yt_chat_width', String(clamped));
+      }
+    };
+
+    document.addEventListener('pointermove', handleMove);
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', () => this._restoreSidebarSize());
 
     // Media events & robust seekable resume
     this.player.addEventListener('loadedmetadata', () => {
@@ -202,8 +243,7 @@ export class WatchController {
           break;
         case 'f':
           e.preventDefault();
-          if (!document.fullscreenElement) this.viewEl.requestFullscreen().catch(() => {});
-          else document.exitFullscreen().catch(() => {});
+          this.toggleFullscreen();
           break;
         case 'c':
           this.toggleChat();
@@ -226,9 +266,72 @@ export class WatchController {
     this.showToast(`Playback speed: ${opts[idx].textContent}`);
   }
 
-  _restoreSidebarWidth() {
-    const saved = localStorage.getItem('yt_chat_width');
-    if (saved) this.chatSidebar.style.width = `${saved}px`;
+  _restoreSidebarSize() {
+    const isCol = getComputedStyle(this.viewEl).flexDirection === 'column';
+    if (isCol) {
+      this.chatSidebar.style.width = '';
+      const savedH = parseInt(localStorage.getItem('yt_chat_height') || '', 10);
+      if (Number.isFinite(savedH) && savedH >= 130) {
+        const maxH = Math.max(130, Math.round((this.viewEl.clientHeight || window.innerHeight) * 0.78));
+        this.chatSidebar.style.height = `${Math.min(maxH, savedH)}px`;
+      } else {
+        this.chatSidebar.style.height = '';
+      }
+    } else {
+      this.chatSidebar.style.height = '';
+      const savedW = parseInt(localStorage.getItem('yt_chat_width') || '', 10);
+      if (Number.isFinite(savedW) && savedW >= 180) {
+        const maxW = Math.max(240, Math.round((this.viewEl.clientWidth || window.innerWidth) * 0.65));
+        this.chatSidebar.style.width = `${Math.min(maxW, savedW)}px`;
+      } else {
+        this.chatSidebar.style.width = '';
+      }
+    }
+  }
+
+  _isInFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement || this.pseudoFullscreen);
+  }
+
+  _syncFullscreenUI() {
+    const active = this._isInFullscreen();
+    this.viewEl.classList.toggle('pseudo-fullscreen', this.pseudoFullscreen);
+    if (this.fullscreenBtn) {
+      this.fullscreenBtn.classList.toggle('active', active);
+    }
+    if (this.fullscreenLabelEl) {
+      this.fullscreenLabelEl.textContent = active ? 'Exit Full' : 'Fullscreen';
+    }
+  }
+
+  async toggleFullscreen() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (_) {}
+      this.pseudoFullscreen = false;
+      this._syncFullscreenUI();
+      return;
+    }
+
+    if (this.pseudoFullscreen) {
+      this.pseudoFullscreen = false;
+      this._syncFullscreenUI();
+      return;
+    }
+
+    const req = this.viewEl.requestFullscreen || this.viewEl.webkitRequestFullscreen;
+    if (req) {
+      try {
+        await req.call(this.viewEl);
+        this._syncFullscreenUI();
+        return;
+      } catch (_) {}
+    }
+    this.pseudoFullscreen = true;
+    this._syncFullscreenUI();
   }
 
   showHudTemporarily() {
@@ -357,6 +460,7 @@ export class WatchController {
     this.player.playbackRate = parseFloat(this.speedSelect.value) || 1;
     this.chat.setOffset(video.chat_offset || 0, false);
     this.viewEl.classList.add('active');
+    this._restoreSidebarSize();
     this.showHudTemporarily();
 
     if (video.chat) {
@@ -390,6 +494,7 @@ export class WatchController {
     this.objectUrl = URL.createObjectURL(file);
     this.player.src = this.objectUrl;
     this.viewEl.classList.add('active');
+    this._restoreSidebarSize();
     this.showHudTemporarily();
     this.chat.clear();
   }
@@ -429,6 +534,15 @@ export class WatchController {
   }
 
   close() {
+    if (this._isInFullscreen()) {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+      this.pseudoFullscreen = false;
+      this._syncFullscreenUI();
+    }
     this._resetSource();
     this.isActive = false;
     this.activeVideo = null;

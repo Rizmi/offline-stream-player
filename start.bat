@@ -25,7 +25,10 @@ if "%PORT%"=="" (
     exit /b 1
 )
 
-set "URL=http://%HOST%:%PORT%"
+set "BROWSER_HOST=%HOST%"
+if /i "%~1"=="--lan" set "BROWSER_HOST=127.0.0.1"
+if "%HOST%"=="0.0.0.0" set "BROWSER_HOST=127.0.0.1"
+set "URL=http://%BROWSER_HOST%:%PORT%"
 echo Starting Offline Stream Player on %URL%...
 
 cd /d "%DIR%"
@@ -37,4 +40,4 @@ if /i "%AUTO_OPEN_BROWSER%"=="true" (
     )
 )
 
-python "%DIR%app.py"
+python "%DIR%app.py" %*

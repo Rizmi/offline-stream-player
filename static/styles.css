@@ -569,17 +569,29 @@ html, body {
 /* ---------------- Theater Watch View ---------------- */
 #watch-view {
   height: 100vh;
+  height: 100dvh;
   flex-direction: row !important;
   background: #000;
   overflow: hidden;
 }
 
+#watch-view.pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9999;
+}
+
 #watch-stage {
   flex: 1;
-  min-width: 320px;
+  min-width: 180px;
+  min-height: 0;
   height: 100%;
   position: relative;
   background: #000;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -588,7 +600,7 @@ html, body {
 #video-player {
   width: 100%;
   height: 100%;
-  max-height: 100vh;
+  max-height: 100%;
   object-fit: contain;
   outline: none;
   background: #000;
@@ -671,22 +683,38 @@ html, body {
 }
 
 .resizer {
-  width: 5px;
+  width: 6px;
   height: 100%;
   background: var(--bg-base);
   border-left: 1px solid var(--border);
   cursor: col-resize;
   flex-shrink: 0;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background 0.15s;
 }
 
-.resizer:hover, .resizer.dragging {
+.resizer::before {
+  content: '';
+  position: absolute;
+  inset: 0 -6px;
+}
+
+@media (hover: hover) {
+  .resizer:hover {
+    background: var(--accent);
+  }
+}
+
+.resizer.dragging {
   background: var(--accent);
 }
 
 .chat-sidebar {
   width: 390px;
-  min-width: 250px;
+  min-width: 180px;
   max-width: 65vw;
   height: 100%;
   background: var(--bg-base);
@@ -1270,6 +1298,30 @@ html, body {
   .form-grid { grid-template-columns: 1fr; }
   .col-span-2 { grid-column: auto; }
   #watch-view { flex-direction: column !important; }
-  .chat-sidebar { width: 100% !important; max-width: none; height: 42vh; border-left: none; border-top: 1px solid var(--border); }
-  .resizer { display: none !important; }
+  #watch-stage { min-width: 0; min-height: 120px; width: 100%; height: auto; }
+  .watch-hud { padding: 8px 10px; gap: 8px; flex-wrap: wrap; }
+  .hud-left { display: none; }
+  .hud-right { width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .hud-btn, .hud-select { height: 30px; padding: 0 8px; font-size: 11.5px; }
+  .resizer {
+    width: 100%;
+    height: 16px;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    cursor: row-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .resizer::before { inset: -6px 0; }
+  .resizer::after {
+    content: '';
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+  .resizer.dragging::after { background: #fff; }
+  .chat-sidebar { width: 100% !important; min-width: 0; max-width: none; height: 42vh; height: 42dvh; border-left: none; border-top: none; }
 }

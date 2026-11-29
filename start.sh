@@ -21,7 +21,25 @@ for key in DOWNLOAD_DIR HOST PORT AUTO_OPEN_BROWSER; do
     fi
 done
 
-URL="http://${HOST}:${PORT}"
+LAN_FLAG=""
+for arg in "$@"; do
+    case "$arg" in
+        --lan)
+            LAN_FLAG="--lan"
+            ;;
+        *)
+            echo "Usage: $0 [--lan]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+CHECK_HOST="${HOST}"
+if [ -n "${LAN_FLAG}" ] || [ "${HOST}" = "0.0.0.0" ] || [ "${HOST}" = "::" ]; then
+    CHECK_HOST="127.0.0.1"
+fi
+
+URL="http://${CHECK_HOST}:${PORT}"
 
 # Enable NVIDIA VA-API (NVDEC) when launching Firefox/Zen Browser
 export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}"
@@ -45,15 +63,22 @@ open_browser() {
     fi
 }
 
-if python3 -c "import socket, sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('${HOST}', int('${PORT}')))==0 else 1)" 2>/dev/null; then
+if python3 -c "import socket, sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('${CHECK_HOST}', int('${PORT}')))==0 else 1)" 2>/dev/null; then
     echo "Offline Stream Player already running at ${URL}"
+    if [ -n "${LAN_FLAG}" ]; then
+        echo "Note: Server is already running on port ${PORT}. If it was started without --lan, stop it first and re-run ./start.sh --lan."
+    fi
     open_browser
     exit 0
 fi
 
 echo "Starting Offline Stream Player on ${URL}..."
 cd "${DIR}"
-python3 "${DIR}/app.py" &
+if [ -n "${LAN_FLAG}" ]; then
+    python3 "${DIR}/app.py" --lan &
+else
+    python3 "${DIR}/app.py" &
+fi
 PID=$!
 
 sleep 1

@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import socketserver
 import threading
 import urllib.parse
@@ -477,6 +478,26 @@ def make_handler(context: AppContext):
     return BoundHandler
 
 
+def _detect_lan_ips() -> list:
+    ips = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            primary = s.getsockname()[0]
+            if primary and not primary.startswith("127."):
+                ips.append(primary)
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith(("127.", "169.254.")) and ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    return ips
+
+
 def serve(cfg: AppConfig = None) -> None:
     cfg = cfg or load_config()
     cfg.ensure_dirs()
@@ -487,7 +508,16 @@ def serve(cfg: AppConfig = None) -> None:
     ctx = AppContext(cfg)
     handler_cls = make_handler(ctx)
     with ThreadingHTTPServer((cfg.host, cfg.port), handler_cls) as httpd:
-        print(f"Offline Stream Player ready at http://{cfg.host}:{cfg.port}")
+        if cfg.host in ("0.0.0.0", "::"):
+            print(f"Offline Stream Player ready (local): http://127.0.0.1:{cfg.port}")
+            lan_ips = _detect_lan_ips()
+            if lan_ips:
+                for ip in lan_ips:
+                    print(f"Offline Stream Player ready (LAN):   http://{ip}:{cfg.port}")
+            else:
+                print(f"Offline Stream Player listening on all interfaces ({cfg.host}:{cfg.port})")
+        else:
+            print(f"Offline Stream Player ready at http://{cfg.host}:{cfg.port}")
         print(f"Library & Cache directory: {cfg.download_dir}")
         try:
             httpd.serve_forever()
