@@ -127,19 +127,9 @@ export class ChatController {
   }
 
   updateImagesButton() {
-    if (!this.loadExternalImages) {
-      this.imagesLabelEl.textContent = 'Images: Off';
-      this.imagesBtnEl.classList.remove('active');
-    } else if (this.circuitBroken) {
-      this.imagesLabelEl.textContent = 'Images: Error';
-      this.imagesBtnEl.classList.remove('active');
-    } else if (!navigator.onLine) {
-      this.imagesLabelEl.textContent = 'Images: Cached';
-      this.imagesBtnEl.classList.add('active');
-    } else {
-      this.imagesLabelEl.textContent = 'Images: On';
-      this.imagesBtnEl.classList.add('active');
-    }
+    const isOn = this.shouldLoadImages();
+    this.imagesLabelEl.textContent = isOn ? 'Images: On' : 'Images: Off';
+    this.imagesBtnEl.classList.toggle('active', isOn);
   }
 
   _cachedImgSrc(rawUrl, kickUser = '') {
