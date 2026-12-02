@@ -5,9 +5,10 @@ import { ChatController } from '/chat.js';
 const LOCAL_POS_KEY = 'offline_player_positions';
 
 export class WatchController {
-  constructor({ onExit, onOpenPairModal, onProgressSaved, showToast }) {
+  constructor({ onExit, onOpenPairModal, onOpenDownloadChat, onProgressSaved, showToast }) {
     this.onExit = onExit;
     this.onOpenPairModal = onOpenPairModal;
+    this.onOpenDownloadChat = onOpenDownloadChat;
     this.onProgressSaved = onProgressSaved;
     this.showToast = showToast;
 
@@ -15,6 +16,7 @@ export class WatchController {
     this.stageEl = document.getElementById('watch-stage');
     this.hudEl = document.getElementById('watch-hud');
     this.player = document.getElementById('video-player');
+    this.endedOverlayEl = document.getElementById('watch-ended-overlay');
     this.titleEl = document.getElementById('watch-title');
     this.metaEl = document.getElementById('watch-meta');
     this.speedSelect = document.getElementById('speed-select');
@@ -45,8 +47,17 @@ export class WatchController {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ video_id: this.activeVideo.id, offset_sec: offsetSec }),
-          }).catch(() => {});
+          }).catch(() => this.showToast('Failed to save chat sync offset'));
         }
+      },
+      onRequestPair: () => {
+        if (this.activeVideo) this.onOpenPairModal(this.activeVideo);
+      },
+      onRequestDownloadChat: () => {
+        if (this.activeVideo && this.onOpenDownloadChat) this.onOpenDownloadChat(this.activeVideo);
+      },
+      onRequestLocalChat: () => {
+        document.getElementById('local-chat-input').click();
       },
     });
 
@@ -207,8 +218,52 @@ export class WatchController {
       this.chat.onTimeUpdate(this.player.currentTime);
     });
 
+    document.getElementById('btn-ended-replay').addEventListener('click', () => {
+      this.endedOverlayEl.classList.add('hidden');
+      this.player.currentTime = 0;
+      this.player.play().catch(() => {});
+    });
+    document.getElementById('btn-ended-library').addEventListener('click', () => this.close());
+
+    this.resizerEl.addEventListener('keydown', (e) => {
+      const isCol = getComputedStyle(this.viewEl).flexDirection === 'column';
+      const step = e.shiftKey ? 48 : 24;
+      let delta = 0;
+      if (isCol) {
+        if (e.key === 'ArrowUp') delta = step;
+        else if (e.key === 'ArrowDown') delta = -step;
+      } else {
+        if (e.key === 'ArrowLeft') delta = step;
+        else if (e.key === 'ArrowRight') delta = -step;
+      }
+      if (!delta) return;
+      e.preventDefault();
+      const rect = this.viewEl.getBoundingClientRect();
+      if (isCol) {
+        const minH = 130;
+        const maxH = Math.max(minH, Math.round(rect.height * 0.78));
+        const curH = this.chatSidebar.getBoundingClientRect().height;
+        const clamped = Math.max(minH, Math.min(maxH, Math.round(curH + delta)));
+        this.chatSidebar.style.height = `${clamped}px`;
+        localStorage.setItem('yt_chat_height', String(clamped));
+      } else {
+        const minW = Math.min(240, Math.round(rect.width * 0.45));
+        const maxW = Math.max(minW, Math.round(rect.width * 0.65));
+        const curW = this.chatSidebar.getBoundingClientRect().width;
+        const clamped = Math.max(minW, Math.min(maxW, Math.round(curW + delta)));
+        this.chatSidebar.style.width = `${clamped}px`;
+        localStorage.setItem('yt_chat_width', String(clamped));
+      }
+    });
+
+    this.player.addEventListener('play', () => {
+      this.endedOverlayEl.classList.add('hidden');
+    });
     this.player.addEventListener('pause', () => this.saveProgress(true));
-    this.player.addEventListener('ended', () => this._clearProgress());
+    this.player.addEventListener('ended', () => {
+      this._clearProgress();
+      this.endedOverlayEl.classList.remove('hidden');
+    });
     window.addEventListener('pagehide', () => this.saveProgress(true));
 
     document.addEventListener('keydown', (e) => {
@@ -254,6 +309,11 @@ export class WatchController {
         case ']':
           this._stepSpeed(1);
           break;
+        case 'escape':
+          if (!document.querySelector('.modal-backdrop.open, .drawer-backdrop.open') && !this._isInFullscreen()) {
+            this.close();
+          }
+          break;
       }
     });
   }
@@ -268,6 +328,7 @@ export class WatchController {
 
   _restoreSidebarSize() {
     const isCol = getComputedStyle(this.viewEl).flexDirection === 'column';
+    this.resizerEl.setAttribute('aria-orientation', isCol ? 'horizontal' : 'vertical');
     if (isCol) {
       this.chatSidebar.style.width = '';
       const savedH = parseInt(localStorage.getItem('yt_chat_height') || '', 10);
@@ -298,9 +359,10 @@ export class WatchController {
     this.viewEl.classList.toggle('pseudo-fullscreen', this.pseudoFullscreen);
     if (this.fullscreenBtn) {
       this.fullscreenBtn.classList.toggle('active', active);
+      this.fullscreenBtn.setAttribute('aria-pressed', String(active));
     }
     if (this.fullscreenLabelEl) {
-      this.fullscreenLabelEl.textContent = active ? 'Exit Full' : 'Fullscreen';
+      this.fullscreenLabelEl.textContent = active ? 'Exit Full' : 'Full + Chat';
     }
   }
 
@@ -356,6 +418,7 @@ export class WatchController {
     this.chatSidebar.classList.toggle('collapsed', !show);
     this.resizerEl.classList.toggle('collapsed', !show);
     this.toggleChatBtn.classList.toggle('active', show);
+    this.toggleChatBtn.setAttribute('aria-pressed', String(show));
   }
 
   _startAutoPlayIfPending() {
@@ -473,7 +536,7 @@ export class WatchController {
       }
     } else {
       this.chatLabelEl.textContent = 'Attach Chat';
-      this.chat.clear();
+      this.chat.clear({ isLibraryVideo: true });
     }
   }
 
@@ -496,7 +559,7 @@ export class WatchController {
     this.viewEl.classList.add('active');
     this._restoreSidebarSize();
     this.showHudTemporarily();
-    this.chat.clear();
+    this.chat.clear({ isLibraryVideo: false });
   }
 
   async openLocalChatFile(file) {
@@ -530,6 +593,7 @@ export class WatchController {
     this.player.pause();
     this.player.removeAttribute('src');
     this.player.load();
+    this.endedOverlayEl.classList.add('hidden');
     this.lastSavedWall = 0;
   }
 

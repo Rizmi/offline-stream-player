@@ -41,6 +41,9 @@ export class ChatController {
     syncResetEl,
     onSeek,
     onOffsetChange,
+    onRequestPair,
+    onRequestDownloadChat,
+    onRequestLocalChat,
   }) {
     this.containerEl = containerEl;
     this.countEl = countEl;
@@ -53,6 +56,9 @@ export class ChatController {
     this.syncResetEl = syncResetEl;
     this.onSeek = onSeek;
     this.onOffsetChange = onOffsetChange;
+    this.onRequestPair = onRequestPair;
+    this.onRequestDownloadChat = onRequestDownloadChat;
+    this.onRequestLocalChat = onRequestLocalChat;
 
     this.messages = [];
     this.isKickChat = false;
@@ -90,7 +96,8 @@ export class ChatController {
     window.addEventListener('offline', () => this.updateImagesButton());
 
     this.syncBtnEl.addEventListener('click', () => {
-      this.syncBarEl.classList.toggle('hidden');
+      const hidden = this.syncBarEl.classList.toggle('hidden');
+      this.syncBtnEl.setAttribute('aria-expanded', String(!hidden));
     });
     this.syncBarEl.querySelectorAll('[data-delta]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -128,8 +135,9 @@ export class ChatController {
 
   updateImagesButton() {
     const isOn = this.shouldLoadImages();
-    this.imagesLabelEl.textContent = isOn ? 'Images: On' : 'Images: Off';
+    this.imagesLabelEl.textContent = isOn ? 'Emotes: On' : 'Emotes: Off';
     this.imagesBtnEl.classList.toggle('active', isOn);
+    this.imagesBtnEl.setAttribute('aria-pressed', String(isOn));
   }
 
   _cachedImgSrc(rawUrl, kickUser = '') {
@@ -152,12 +160,49 @@ export class ChatController {
     this.resync(this.currentTimeProvider());
   }
 
-  clear() {
+  clear({ isLibraryVideo = true } = {}) {
     this.messages = [];
     this.isKickChat = false;
     this.currentIndex = 0;
     this.countEl.textContent = '0 messages';
-    this.containerEl.innerHTML = '<div class="chat-empty">No chat replay loaded for this stream.</div>';
+    this.containerEl.innerHTML = '';
+
+    const empty = document.createElement('div');
+    empty.className = 'chat-empty';
+    const msg = document.createElement('div');
+    msg.textContent = 'No chat replay loaded for this stream.';
+    empty.appendChild(msg);
+
+    const actions = document.createElement('div');
+    actions.className = 'chat-empty-actions';
+    if (isLibraryVideo) {
+      if (this.onRequestPair) {
+        const pairBtn = document.createElement('button');
+        pairBtn.type = 'button';
+        pairBtn.className = 'btn btn-ghost btn-sm';
+        pairBtn.textContent = 'Pair Existing Chat';
+        pairBtn.onclick = () => this.onRequestPair();
+        actions.appendChild(pairBtn);
+      }
+      if (this.onRequestDownloadChat) {
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'btn btn-primary btn-sm';
+        dlBtn.textContent = 'Download Chat';
+        dlBtn.onclick = () => this.onRequestDownloadChat();
+        actions.appendChild(dlBtn);
+      }
+    } else if (this.onRequestLocalChat) {
+      const localBtn = document.createElement('button');
+      localBtn.type = 'button';
+      localBtn.className = 'btn btn-ghost btn-sm';
+      localBtn.textContent = 'Load Local .json';
+      localBtn.onclick = () => this.onRequestLocalChat();
+      actions.appendChild(localBtn);
+    }
+
+    if (actions.childElementCount > 0) empty.appendChild(actions);
+    this.containerEl.appendChild(empty);
   }
 
   _detectKickChat(messages) {
@@ -318,12 +363,13 @@ export class ChatController {
     content.className = 'chat-content';
 
     const sec = Math.floor((msg.o || 0) / 1000);
-    const timeSpan = document.createElement('span');
-    timeSpan.className = 'chat-time';
-    timeSpan.textContent = formatTime(sec);
-    timeSpan.title = 'Click to seek video';
-    timeSpan.onclick = () => this.onSeek(Math.max(0, sec + this.offsetSec));
-    content.appendChild(timeSpan);
+    const timeBtn = document.createElement('button');
+    timeBtn.type = 'button';
+    timeBtn.className = 'chat-time';
+    timeBtn.textContent = formatTime(sec);
+    timeBtn.title = 'Click to seek video';
+    timeBtn.onclick = () => this.onSeek(Math.max(0, sec + this.offsetSec));
+    content.appendChild(timeBtn);
 
     const authorSpan = document.createElement('span');
     authorSpan.className = 'chat-author' + (msg.m ? ' member' : '');

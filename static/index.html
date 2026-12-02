@@ -3,73 +3,124 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Offline Stream Player</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2313161B'/%3E%3Cpath d='M12 9.5L23 16L12 22.5V9.5Z' fill='%23E11D48'/%3E%3C/svg%3E">
+  <title>StreamVault — Offline Stream Player</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090b'/%3E%3Cpath d='M12 9.5L23 16L12 22.5V9.5Z' fill='%23f59e0b'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <!-- ================= LIBRARY DASHBOARD VIEW ================= -->
   <div id="library-view" class="view active">
-    <header class="topbar">
-      <div class="brand" onclick="app.navigateHome()">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
-        </span>
-        <span class="brand-name">StreamVault</span>
-        <span id="library-dir-chip" class="dir-chip" title="Configured DOWNLOAD_DIR"></span>
-      </div>
+    <aside class="nav-rail" aria-label="Primary navigation">
+      <div class="rail-top">
+        <button type="button" class="brand" id="btn-brand-home" title="StreamVault Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">StreamVault</span>
+            <span class="brand-sub">Offline Theater</span>
+          </span>
+        </button>
 
-      <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        <input id="search-input" type="search" placeholder="Search streams by title or filename... ( / )" autocomplete="off">
-      </div>
-
-      <div class="topbar-actions">
-        <button id="btn-open-local" class="btn btn-ghost" title="Play a local file via drag & drop or OS picker">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span>Open Local</span>
-        </button>
-        <button id="btn-merge-chats" class="btn btn-ghost" title="Merge two multi-part chat files">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
-          <span>Merge Chats</span>
-        </button>
-        <button id="btn-downloads-drawer" class="btn btn-ghost" title="View download queue">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Queue</span>
-          <span id="queue-badge" class="badge hidden">0</span>
-        </button>
-        <button id="btn-settings" class="btn btn-ghost btn-icon" title="Settings (.env)">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </button>
-        <button id="btn-new-download" class="btn btn-primary">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <button type="button" id="btn-new-download" class="btn btn-primary rail-cta">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>New Download</span>
         </button>
       </div>
-    </header>
 
-    <main class="library-main">
-      <div id="health-banner" class="health-banner hidden">
-        <span id="health-banner-text"></span>
-        <button class="btn btn-ghost btn-sm" onclick="app.openSettingsModal()">Check Settings</button>
+      <nav class="rail-nav">
+        <div class="rail-group">
+          <div class="rail-group-label">Library</div>
+          <div class="filter-group" id="filter-chips" role="group" aria-label="Filter library">
+            <button type="button" class="rail-item chip active" data-filter="all" aria-pressed="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>All Streams</span>
+            </button>
+            <button type="button" class="rail-item chip" data-filter="with_chat" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>With Chat</span>
+            </button>
+            <button type="button" class="rail-item chip" data-filter="no_chat" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+              <span>Missing Chat</span>
+            </button>
+            <button type="button" class="rail-item chip" data-filter="in_progress" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>In Progress</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rail-group">
+          <div class="rail-group-label">Tools</div>
+          <button type="button" id="btn-open-local" class="rail-item" title="Play a local file via drag &amp; drop or OS picker">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Open Local File</span>
+          </button>
+          <button type="button" id="btn-merge-chats" class="rail-item" title="Merge two multi-part chat files">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+            <span>Merge Chats</span>
+          </button>
+        </div>
+
+        <div class="rail-group">
+          <div class="rail-group-label">System</div>
+          <button type="button" id="btn-downloads-drawer" class="rail-item" title="View download queue">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download Queue</span>
+            <span id="queue-badge" class="badge hidden">0</span>
+          </button>
+          <button type="button" id="btn-settings" class="rail-item" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </button>
+          <button type="button" id="btn-shortcuts" class="rail-item" title="Keyboard shortcuts (?)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+            <span>Shortcuts</span>
+            <kbd class="rail-kbd">?</kbd>
+          </button>
+        </div>
+      </nav>
+
+      <div class="rail-footer">
+        <button type="button" id="btn-dir-settings" class="dir-pill" title="Configured DOWNLOAD_DIR — click to change">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          <span id="library-dir-chip" class="dir-chip">Loading...</span>
+        </button>
       </div>
+    </aside>
 
-      <section id="continue-shelf" class="shelf hidden">
-        <div class="section-head">
-          <h2>Continue Watching</h2>
-          <span id="continue-count" class="muted-count"></span>
+    <div class="library-shell">
+      <header class="topbar">
+        <div class="topbar-mobile-brand">
+          <button type="button" class="brand brand-compact" id="btn-brand-home-mobile" title="StreamVault Home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+            </span>
+            <span class="brand-name">StreamVault</span>
+          </button>
+          <div class="mobile-quick-actions">
+            <button type="button" id="btn-mobile-queue" class="btn btn-ghost btn-sm" aria-label="Download Queue">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span id="mobile-queue-badge" class="badge hidden">0</span>
+            </button>
+            <button type="button" id="btn-mobile-settings" class="btn btn-ghost btn-sm btn-icon" aria-label="Settings">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <button type="button" id="btn-mobile-download" class="btn btn-primary btn-sm">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Download</span>
+            </button>
+          </div>
         </div>
-        <div id="continue-grid" class="continue-row"></div>
-      </section>
 
-      <section class="toolbar">
-        <div class="filter-group" id="filter-chips">
-          <button class="chip active" data-filter="all">All Videos</button>
-          <button class="chip" data-filter="with_chat">With Chat</button>
-          <button class="chip" data-filter="no_chat">Missing Chat</button>
-          <button class="chip" data-filter="in_progress">In Progress</button>
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input id="search-input" type="search" aria-label="Search streams by title or filename" placeholder="Search streams by title or filename..." autocomplete="off">
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
         </div>
-        <div class="toolbar-right">
+
+        <div class="topbar-right">
           <span id="library-stats" class="library-stats"></span>
           <select id="sort-select" class="select-input" aria-label="Sort videos">
             <option value="newest">Newest First</option>
@@ -77,24 +128,60 @@
             <option value="duration">Longest Duration</option>
             <option value="size">Largest File</option>
           </select>
-          <button id="btn-rescan" class="btn btn-ghost btn-sm" title="Rescan download directory">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <button type="button" id="btn-rescan" class="btn btn-ghost btn-sm" title="Rescan download directory">
+            <svg class="rescan-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             <span>Refresh</span>
           </button>
         </div>
-      </section>
 
-      <section id="video-grid" class="video-grid"></section>
-
-      <div id="empty-library" class="empty-state hidden">
-        <div class="empty-icon">
-          <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+        <div class="mobile-subbar" aria-label="Mobile filters and tools">
+          <div class="mobile-filter-scroll" id="mobile-filter-chips">
+            <button type="button" class="m-chip active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="m-chip" data-filter="with_chat" aria-pressed="false">With Chat</button>
+            <button type="button" class="m-chip" data-filter="no_chat" aria-pressed="false">Missing Chat</button>
+            <button type="button" class="m-chip" data-filter="in_progress" aria-pressed="false">In Progress</button>
+          </div>
+          <div class="mobile-tool-btns">
+            <button type="button" id="btn-mobile-local" class="btn btn-ghost btn-sm" title="Open Local File">Local</button>
+            <button type="button" id="btn-mobile-merge" class="btn btn-ghost btn-sm" title="Merge Chats">Merge</button>
+          </div>
         </div>
-        <h3 id="empty-title">No videos found</h3>
-        <p id="empty-desc">Click New Download to download a YouTube or Kick stream, or drop a file anywhere.</p>
-        <button class="btn btn-primary" onclick="app.openDownloadModal()">Start a Download</button>
-      </div>
-    </main>
+      </header>
+
+      <main class="library-main">
+        <div id="health-banner" class="health-banner hidden" role="status" aria-live="polite">
+          <span id="health-banner-text"></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-health-settings">Check Settings</button>
+        </div>
+
+        <section id="continue-shelf" class="shelf hidden" aria-label="Continue Watching">
+          <div class="section-head">
+            <h2>Continue Watching</h2>
+            <span id="continue-count" class="muted-count"></span>
+          </div>
+          <div id="continue-grid" class="continue-row"></div>
+        </section>
+
+        <section class="library-section" aria-label="Stream Archive">
+          <div class="section-head library-head">
+            <h1 id="library-section-title">All Streams</h1>
+          </div>
+          <div id="video-grid" class="video-grid"></div>
+        </section>
+
+        <div id="empty-library" class="empty-state hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+          </div>
+          <h3 id="empty-title">No streams in your vault</h3>
+          <p id="empty-desc">Download a YouTube or Kick livestream with live chat, or drag and drop a local video file anywhere.</p>
+          <div class="empty-actions">
+            <button type="button" id="btn-empty-clear" class="btn btn-ghost hidden">Clear Filters</button>
+            <button type="button" id="btn-empty-download" class="btn btn-primary">Start a Download</button>
+          </div>
+        </div>
+      </main>
+    </div>
   </div>
 
   <!-- ================= THEATER WATCH VIEW ================= -->
@@ -103,6 +190,10 @@
       <!-- Auto-hiding Studio Top Bar -->
       <div id="watch-hud" class="watch-hud">
         <div class="hud-left">
+          <button type="button" id="btn-back-library" class="hud-btn hud-back" title="Back to Library (Esc)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>Library</span>
+          </button>
           <div class="hud-title-group">
             <div id="watch-title" class="hud-title">Untitled Stream</div>
             <div id="watch-meta" class="hud-meta"></div>
@@ -110,7 +201,7 @@
         </div>
 
         <div class="hud-right">
-          <select id="speed-select" class="hud-select" title="Playback Speed ( [ / ] )">
+          <select id="speed-select" class="hud-select" aria-label="Playback speed" title="Playback Speed ( [ / ] )">
             <option value="0.75">0.75x</option>
             <option value="1" selected>1.0x</option>
             <option value="1.25">1.25x</option>
@@ -119,74 +210,82 @@
             <option value="2">2.0x</option>
           </select>
 
-          <button id="btn-hud-pair-chat" class="hud-btn" title="Pair or change chat file">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <button type="button" id="btn-hud-pair-chat" class="hud-btn" title="Pair or change chat file">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span id="hud-chat-label">No Chat</span>
           </button>
 
-          <button id="btn-hud-images" class="hud-btn" title="Toggle external avatars, badges & emotes">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            <span id="hud-images-label">Images: Off</span>
+          <button type="button" id="btn-hud-images" class="hud-btn" aria-pressed="false" title="Toggle chat avatars, badges &amp; emotes">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span id="hud-images-label">Emotes: Off</span>
           </button>
 
-          <button id="btn-hud-toggle-chat" class="hud-btn active" title="Toggle chat panel (C)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+          <button type="button" id="btn-hud-toggle-chat" class="hud-btn active" aria-pressed="true" title="Toggle chat panel (C)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
             <span>Chat</span>
           </button>
 
-          <button id="btn-hud-fullscreen" class="hud-btn" title="Fullscreen with Video + Chat (F)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-            <span id="hud-fullscreen-label">Fullscreen</span>
-          </button>
-
-          <button id="btn-back-library" class="hud-btn" title="Back to Library">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-            <span>Library</span>
+          <button type="button" id="btn-hud-fullscreen" class="hud-btn" aria-pressed="false" title="Theater Fullscreen with Video + Chat (F)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span id="hud-fullscreen-label">Full + Chat</span>
           </button>
         </div>
       </div>
 
       <video id="video-player" controls playsinline preload="auto"></video>
+
+      <div id="watch-ended-overlay" class="watch-ended-overlay hidden">
+        <div class="ended-card">
+          <div class="ended-title">Stream Finished</div>
+          <p class="ended-sub">Playback reached the end of this VOD.</p>
+          <div class="ended-actions">
+            <button type="button" id="btn-ended-replay" class="btn btn-primary">Replay from Start</button>
+            <button type="button" id="btn-ended-library" class="btn btn-ghost">Back to Library</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div id="watch-resizer" class="resizer"></div>
+    <div id="watch-resizer" class="resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize chat panel (drag or use arrow keys)"></div>
 
-    <aside id="chat-sidebar" class="chat-sidebar">
+    <aside id="chat-sidebar" class="chat-sidebar" aria-label="Live Chat Replay">
       <div class="chat-header">
         <span class="chat-header-title">Chat Replay</span>
-        <button id="btn-chat-sync" class="chat-sync-btn" title="Adjust chat sync offset (+ delays chat, - advances chat)">Sync 0s</button>
+        <button type="button" id="btn-chat-sync" class="chat-sync-btn" aria-expanded="false" aria-controls="chat-sync-bar" title="Adjust chat sync offset (+ delays chat, - advances chat)">Sync 0s</button>
         <span id="chat-count-label" class="chat-header-count">0 messages</span>
       </div>
       <div id="chat-sync-bar" class="chat-sync-bar hidden">
-        <button class="sync-step-btn" data-delta="-10">-10s</button>
-        <button class="sync-step-btn" data-delta="-1">-1s</button>
+        <button type="button" class="sync-step-btn" data-delta="-10">-10s</button>
+        <button type="button" class="sync-step-btn" data-delta="-1">-1s</button>
         <input id="chat-sync-input" type="number" step="1" value="0" class="sync-input" aria-label="Chat offset in seconds">
-        <button class="sync-step-btn" data-delta="1">+1s</button>
-        <button class="sync-step-btn" data-delta="10">+10s</button>
-        <button id="btn-chat-sync-reset" class="sync-step-btn">Reset</button>
+        <button type="button" class="sync-step-btn" data-delta="1">+1s</button>
+        <button type="button" class="sync-step-btn" data-delta="10">+10s</button>
+        <button type="button" id="btn-chat-sync-reset" class="sync-step-btn">Reset</button>
       </div>
       <div id="chat-messages" class="chat-messages">
         <div class="chat-empty">No chat replay loaded for this stream.</div>
       </div>
-      <button id="chat-paused-pill" class="chat-paused-pill">
+      <button type="button" id="chat-paused-pill" class="chat-paused-pill">
         <span>Jump to present</span>
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </aside>
   </div>
 
   <!-- ================= DOWNLOAD MODAL ================= -->
-  <div id="download-modal" class="modal-backdrop">
+  <div id="download-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Download Stream or Chat</h3>
-        <button class="modal-close" data-close-modal="download-modal">&times;</button>
+        <h3 id="download-modal-title">Download Stream or Chat</h3>
+        <button type="button" class="modal-close" data-close-modal="download-modal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <label class="field-label" for="dl-url">YouTube or Kick URL</label>
-        <div class="input-row">
-          <input id="dl-url" type="url" class="text-input" placeholder="https://www.youtube.com/watch?v=... or https://kick.com/...">
-          <button id="btn-probe-url" class="btn btn-ghost">Fetch Info</button>
+        <div>
+          <label class="field-label" for="dl-url">YouTube or Kick URL</label>
+          <div class="input-row">
+            <input id="dl-url" type="url" class="text-input" placeholder="https://www.youtube.com/watch?v=... or https://kick.com/...">
+            <button type="button" id="btn-probe-url" class="btn btn-ghost">Fetch Info</button>
+          </div>
         </div>
 
         <div id="probe-preview" class="probe-preview hidden">
@@ -234,162 +333,193 @@
           </select>
         </div>
 
-        <div id="dl-error" class="form-error hidden"></div>
+        <div id="dl-error" class="form-error hidden" role="alert"></div>
       </div>
       <div class="modal-footer">
         <span class="modal-hint" id="dl-dest-hint"></span>
         <div class="modal-footer-btns">
-          <button class="btn btn-ghost" data-close-modal="download-modal">Cancel</button>
-          <button id="btn-start-download" class="btn btn-primary">Add to Queue</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="download-modal">Cancel</button>
+          <button type="button" id="btn-start-download" class="btn btn-primary">Add to Queue</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- ================= DOWNLOADS QUEUE DRAWER ================= -->
-  <div id="queue-drawer" class="drawer-backdrop">
+  <div id="queue-drawer" class="drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="queue-drawer-title">
     <div class="drawer-panel">
       <div class="modal-header">
-        <h3>Download Queue</h3>
-        <button class="modal-close" data-close-modal="queue-drawer">&times;</button>
+        <h3 id="queue-drawer-title">Download Queue</h3>
+        <div class="drawer-header-actions">
+          <button type="button" id="btn-clear-finished" class="btn btn-ghost btn-sm hidden">Clear Finished</button>
+          <button type="button" class="modal-close" data-close-modal="queue-drawer" aria-label="Close">&times;</button>
+        </div>
       </div>
       <div id="queue-list" class="queue-list"></div>
     </div>
   </div>
 
   <!-- ================= PAIR CHAT MODAL ================= -->
-  <div id="pair-modal" class="modal-backdrop">
+  <div id="pair-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pair-modal-title">
     <div class="modal-card modal-sm">
       <div class="modal-header">
-        <h3>Pair Chat Replay</h3>
-        <button class="modal-close" data-close-modal="pair-modal">&times;</button>
+        <h3 id="pair-modal-title">Pair Chat Replay</h3>
+        <button type="button" class="modal-close" data-close-modal="pair-modal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
         <div id="pair-video-name" class="muted-subtitle"></div>
-        <label class="field-label" for="pair-chat-select">Choose Chat File in Library</label>
-        <select id="pair-chat-select" class="select-input full"></select>
+        <div>
+          <label class="field-label" for="pair-chat-select">Choose Chat File in Library</label>
+          <select id="pair-chat-select" class="select-input full"></select>
+        </div>
+        <div id="pair-empty-hint" class="modal-hint hidden">No chat .json files found in your library folder. Use New Download &rarr; Chat Replay Only to fetch one.</div>
       </div>
       <div class="modal-footer">
-        <button id="btn-unpair-chat" class="btn btn-ghost">Detach</button>
+        <button type="button" id="btn-unpair-chat" class="btn btn-ghost">Detach</button>
         <div class="modal-footer-btns">
-          <button class="btn btn-ghost" data-close-modal="pair-modal">Cancel</button>
-          <button id="btn-save-pair" class="btn btn-primary">Save Pairing</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="pair-modal">Cancel</button>
+          <button type="button" id="btn-save-pair" class="btn btn-primary">Save Pairing</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- ================= MERGE CHATS MODAL ================= -->
-  <div id="merge-modal" class="modal-backdrop">
+  <div id="merge-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="merge-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Merge Multi-Part Chats</h3>
-        <button class="modal-close" data-close-modal="merge-modal">&times;</button>
+        <h3 id="merge-modal-title">Merge Multi-Part Chats</h3>
+        <button type="button" class="modal-close" data-close-modal="merge-modal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <label class="field-label" for="merge-part1">Part 1 Chat (.json)</label>
-        <select id="merge-part1" class="select-input full"></select>
+        <div id="merge-empty-hint" class="form-error hidden" role="status">At least two chat (.json) files in your library are required to merge.</div>
+        <div>
+          <label class="field-label" for="merge-part1">Part 1 Chat (.json)</label>
+          <select id="merge-part1" class="select-input full"></select>
+        </div>
+        <div>
+          <label class="field-label" for="merge-part2">Part 2 Chat (.json)</label>
+          <select id="merge-part2" class="select-input full"></select>
+        </div>
 
-        <label class="field-label" for="merge-part2">Part 2 Chat (.json)</label>
-        <select id="merge-part2" class="select-input full"></select>
-
-        <div class="form-grid">
+        <div class="form-grid form-grid-2">
           <div>
-            <label class="field-label" for="merge-offset">Part 2 Start Offset (seconds)</label>
-            <input id="merge-offset" type="number" step="1" min="0" class="text-input" placeholder="e.g. 8604">
+            <label class="field-label" for="merge-offset">Part 2 Start Offset (HH:MM:SS or seconds)</label>
+            <input id="merge-offset" type="text" class="text-input" placeholder="e.g. 2:23:24 or 8604">
           </div>
           <div>
-            <label class="field-label" for="merge-target-video">Pair Merged Chat With Video</label>
-            <select id="merge-target-video" class="select-input full"></select>
+            <label class="field-label" for="merge-duration-helper">Or Fill Duration from Video</label>
+            <select id="merge-duration-helper" class="select-input full">
+              <option value="">-- Pick Part 1 video --</option>
+            </select>
           </div>
         </div>
-        <div id="merge-status" class="form-error hidden"></div>
+
+        <div>
+          <label class="field-label" for="merge-target-video">Pair Merged Chat With Video</label>
+          <select id="merge-target-video" class="select-input full"></select>
+        </div>
+        <div id="merge-status" class="form-error hidden" role="alert"></div>
       </div>
       <div class="modal-footer">
         <span class="modal-hint">Combines and sorts messages cleanly inside DOWNLOAD_DIR.</span>
         <div class="modal-footer-btns">
-          <button class="btn btn-ghost" data-close-modal="merge-modal">Cancel</button>
-          <button id="btn-run-merge" class="btn btn-primary">Merge Chats</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="merge-modal">Cancel</button>
+          <button type="button" id="btn-run-merge" class="btn btn-primary">Merge Chats</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- ================= SETTINGS (.ENV) MODAL ================= -->
-  <div id="settings-modal" class="modal-backdrop">
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>Configuration (.env)</h3>
-        <button class="modal-close" data-close-modal="settings-modal">&times;</button>
+        <div>
+          <h3 id="settings-modal-title">Settings</h3>
+          <div class="modal-subtitle">Stored in .env and applied immediately</div>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="settings-modal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <label class="field-label" for="set-download-dir">Download & Library Directory (DOWNLOAD_DIR)</label>
-        <input id="set-download-dir" type="text" class="text-input">
+        <div class="settings-section">
+          <div class="settings-section-title">Library &amp; Defaults</div>
+          <div>
+            <label class="field-label" for="set-download-dir">Download &amp; Library Folder (DOWNLOAD_DIR)</label>
+            <input id="set-download-dir" type="text" class="text-input">
+          </div>
 
-        <div class="form-grid">
-          <div>
-            <label class="field-label" for="set-yt-quality">Default YT Quality</label>
-            <select id="set-yt-quality" class="select-input full">
-              <option value="bestvideo+bestaudio/best">Best Available</option>
-              <option value="bestvideo[height<=2160]+bestaudio/best[height<=2160]/best">4K (2160p)</option>
-              <option value="bestvideo[height<=1440]+bestaudio/best[height<=1440]/best">1440p</option>
-              <option value="bestvideo[height<=1080]+bestaudio/best[height<=1080]/best">1080p</option>
-              <option value="bestvideo[height<=720]+bestaudio/best[height<=720]/best">720p</option>
-              <option value="bestvideo[height<=480]+bestaudio/best[height<=480]/best">480p</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label" for="set-yt-format">Default Format</label>
-            <select id="set-yt-format" class="select-input full">
-              <option value="mkv">mkv</option>
-              <option value="mp4">mp4</option>
-              <option value="webm">webm</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label" for="set-yt-frags">Concurrent Fragments</label>
-            <input id="set-yt-frags" type="number" min="1" max="16" class="text-input">
+          <div class="form-grid form-grid-2">
+            <div>
+              <label class="field-label" for="set-yt-quality">Default YT Quality</label>
+              <select id="set-yt-quality" class="select-input full">
+                <option value="bestvideo+bestaudio/best">Best Available</option>
+                <option value="bestvideo[height<=2160]+bestaudio/best[height<=2160]/best">4K (2160p)</option>
+                <option value="bestvideo[height<=1440]+bestaudio/best[height<=1440]/best">1440p</option>
+                <option value="bestvideo[height<=1080]+bestaudio/best[height<=1080]/best">1080p</option>
+                <option value="bestvideo[height<=720]+bestaudio/best[height<=720]/best">720p</option>
+                <option value="bestvideo[height<=480]+bestaudio/best[height<=480]/best">480p</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="set-yt-format">Default Container</label>
+              <select id="set-yt-format" class="select-input full">
+                <option value="mkv">MKV</option>
+                <option value="mp4">MP4</option>
+                <option value="webm">WebM</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div class="form-grid">
-          <div>
-            <label class="field-label" for="set-kick-workers">Kick Chat Workers</label>
-            <input id="set-kick-workers" type="number" min="1" max="5" class="text-input">
-          </div>
-          <div>
-            <label class="field-label" for="set-kick-delay">Kick Request Delay (s)</label>
-            <input id="set-kick-delay" type="number" step="0.05" min="0.05" class="text-input">
-          </div>
-          <div>
-            <label class="field-label" for="set-thumb-seek">Thumbnail Seek (s)</label>
-            <input id="set-thumb-seek" type="number" min="1" class="text-input">
-          </div>
-        </div>
+        <details class="settings-advanced">
+          <summary class="settings-advanced-summary">Advanced Downloader &amp; YouTube Cookies</summary>
+          <div class="settings-advanced-body">
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="set-yt-frags">Parallel Chunks</label>
+                <input id="set-yt-frags" type="number" min="1" max="16" class="text-input" title="yt-dlp concurrent fragment downloads">
+              </div>
+              <div>
+                <label class="field-label" for="set-kick-workers">Kick Chat Workers</label>
+                <input id="set-kick-workers" type="number" min="1" max="5" class="text-input">
+              </div>
+              <div>
+                <label class="field-label" for="set-kick-delay">Kick Delay (s)</label>
+                <input id="set-kick-delay" type="number" step="0.05" min="0.05" class="text-input">
+              </div>
+            </div>
 
-        <div class="form-grid">
-          <div>
-            <label class="field-label" for="set-yt-cookies-browser">YouTube Cookies Browser</label>
-            <select id="set-yt-cookies-browser" class="select-input full">
-              <option value="">None (No Cookies)</option>
-              <option value="zen">Zen Browser</option>
-              <option value="firefox">Firefox</option>
-              <option value="chrome">Google Chrome</option>
-              <option value="chromium">Chromium</option>
-              <option value="brave">Brave</option>
-              <option value="edge">Microsoft Edge</option>
-              <option value="vivaldi">Vivaldi</option>
-              <option value="opera">Opera</option>
-              <option value="safari">Safari</option>
-            </select>
+            <div class="form-grid">
+              <div>
+                <label class="field-label" for="set-thumb-seek">Thumbnail Seek (s)</label>
+                <input id="set-thumb-seek" type="number" min="1" class="text-input">
+              </div>
+              <div>
+                <label class="field-label" for="set-yt-cookies-browser">YouTube Cookies Browser</label>
+                <select id="set-yt-cookies-browser" class="select-input full">
+                  <option value="">None (No Cookies)</option>
+                  <option value="zen">Zen Browser</option>
+                  <option value="firefox">Firefox</option>
+                  <option value="chrome">Google Chrome</option>
+                  <option value="chromium">Chromium</option>
+                  <option value="brave">Brave</option>
+                  <option value="edge">Microsoft Edge</option>
+                  <option value="vivaldi">Vivaldi</option>
+                  <option value="opera">Opera</option>
+                  <option value="safari">Safari</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="set-yt-cookies-file">Cookies File</label>
+                <input id="set-yt-cookies-file" type="text" class="text-input" placeholder="Optional cookies.txt path">
+              </div>
+            </div>
+            <div class="modal-hint">Cookies are only needed for age-restricted or sign-in-required YouTube streams.</div>
           </div>
-          <div class="col-span-2">
-            <label class="field-label" for="set-yt-cookies-file">Cookies File (cookies.txt)</label>
-            <input id="set-yt-cookies-file" type="text" class="text-input" placeholder="Optional path (overrides browser)">
-          </div>
-        </div>
-        <div class="modal-hint">Optional: only needed for age-restricted or sign-in-required YouTube streams.</div>
-        <div id="settings-status" class="form-error hidden"></div>
+        </details>
+
+        <div id="settings-status" class="form-error hidden" role="alert"></div>
 
         <div>
           <label class="field-label">System Dependencies</label>
@@ -397,12 +527,71 @@
         </div>
       </div>
       <div class="modal-footer">
-        <span class="modal-hint">Saved locally and applied immediately.</span>
+        <span class="modal-hint">All cache stays inside DOWNLOAD_DIR/.osp-cache</span>
         <div class="modal-footer-btns">
-          <button class="btn btn-ghost" data-close-modal="settings-modal">Cancel</button>
-          <button id="btn-save-settings" class="btn btn-primary">Save Settings</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="settings-modal">Cancel</button>
+          <button type="button" id="btn-save-settings" class="btn btn-primary">Save Settings</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= CONFIRM DELETE MODAL ================= -->
+  <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="confirm-modal-title">Delete Media</h3>
+        <button type="button" class="modal-close" data-close-modal="confirm-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" class="muted-subtitle"></p>
+        <label id="confirm-chat-wrap" class="checkbox-row hidden">
+          <input type="checkbox" id="confirm-delete-chat" checked>
+          <span>Also delete paired chat file</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-hint">This removes the file from disk.</span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn btn-ghost" data-close-modal="confirm-modal">Cancel</button>
+          <button type="button" id="btn-confirm-delete" class="btn btn-danger">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= KEYBOARD SHORTCUTS MODAL ================= -->
+  <div id="shortcuts-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="shortcuts-modal-title">Keyboard Shortcuts</h3>
+        <button type="button" class="modal-close" data-close-modal="shortcuts-modal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-list">
+          <div class="shortcut-row"><span>Play / Pause</span><kbd>Space</kbd> / <kbd>K</kbd></div>
+          <div class="shortcut-row"><span>Seek -5s / +5s</span><kbd>Left</kbd> / <kbd>Right</kbd></div>
+          <div class="shortcut-row"><span>Seek -10s / +10s</span><kbd>J</kbd> / <kbd>L</kbd></div>
+          <div class="shortcut-row"><span>Playback Speed</span><kbd>[</kbd> / <kbd>]</kbd></div>
+          <div class="shortcut-row"><span>Mute / Unmute</span><kbd>M</kbd></div>
+          <div class="shortcut-row"><span>Toggle Fullscreen</span><kbd>F</kbd></div>
+          <div class="shortcut-row"><span>Show / Hide Chat</span><kbd>C</kbd></div>
+          <div class="shortcut-row"><span>Focus Library Search</span><kbd>/</kbd></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-hint">Press Esc to close dialogs</span>
+        <button type="button" class="btn btn-primary" data-close-modal="shortcuts-modal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <div class="drop-overlay-title">Drop media to play</div>
+      <div class="drop-overlay-sub">Video files (.mkv, .mp4, .webm) or chat replay (.json)</div>
     </div>
   </div>
 
@@ -410,7 +599,7 @@
   <input id="local-video-input" type="file" accept=".mkv,.mp4,.webm,.m4v,.mov" class="hidden">
   <input id="local-chat-input" type="file" accept=".json" class="hidden">
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script type="module" src="/app.js"></script>
 </body>

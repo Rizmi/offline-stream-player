@@ -15,6 +15,27 @@ function formatBytes(bytes) {
   return `${val.toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
 }
 
+function parseOffsetSeconds(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return 0;
+  if (str.includes(':')) {
+    const parts = str.split(':').map((p) => Number(p));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return NaN;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return NaN;
+  }
+  const num = parseFloat(str);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+const FILTER_TITLES = {
+  all: 'All Streams',
+  with_chat: 'Streams With Chat',
+  no_chat: 'Streams Missing Chat',
+  in_progress: 'In Progress',
+};
+
 class StreamVaultApp {
   constructor() {
     this.videos = [];
@@ -30,6 +51,10 @@ class StreamVaultApp {
     this.queuePollTimer = null;
     this.lastJobStates = new Map();
     this.expandedLogJobIds = new Set();
+    this.dismissedJobIds = new Set();
+    this.confirmCancelJobId = null;
+    this.pendingDeleteVideo = null;
+    this.lastFocusedEl = null;
 
     this.libraryView = document.getElementById('library-view');
     this.videoGrid = document.getElementById('video-grid');
@@ -39,6 +64,7 @@ class StreamVaultApp {
     this.searchInput = document.getElementById('search-input');
     this.sortSelect = document.getElementById('sort-select');
     this.queueBadge = document.getElementById('queue-badge');
+    this.mobileQueueBadge = document.getElementById('mobile-queue-badge');
     this.toastEl = document.getElementById('toast');
 
     this.watch = new WatchController({
@@ -48,6 +74,7 @@ class StreamVaultApp {
         this.renderLibrary();
       },
       onOpenPairModal: (video) => this.openPairModal(video),
+      onOpenDownloadChat: (video) => this.openDownloadModal({ mode: 'chat_only', targetVideoId: video.id }),
       onProgressSaved: (vid, pos) => {
         const target = this.videos.find((v) => v.id === vid);
         if (target) {
@@ -65,10 +92,23 @@ class StreamVaultApp {
     this.init();
   }
 
+  _setActiveFilter(filter) {
+    this.activeFilter = filter;
+    document.querySelectorAll('#filter-chips .chip, #mobile-filter-chips .m-chip').forEach((c) => {
+      const match = c.dataset.filter === filter;
+      c.classList.toggle('active', match);
+      if (c.hasAttribute('aria-pressed')) c.setAttribute('aria-pressed', String(match));
+    });
+    document.getElementById('library-section-title').textContent = FILTER_TITLES[filter] || 'All Streams';
+    this.renderLibrary();
+  }
+
   _bindEvents() {
+    let searchTimer = null;
     this.searchInput.addEventListener('input', () => {
       this.searchQuery = this.searchInput.value.trim().toLowerCase();
-      this.renderLibrary();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => this.renderLibrary(), 120);
     });
 
     this.sortSelect.addEventListener('change', () => {
@@ -78,19 +118,43 @@ class StreamVaultApp {
 
     document.getElementById('filter-chips').addEventListener('click', (e) => {
       const chip = e.target.closest('.chip');
-      if (!chip) return;
-      document.querySelectorAll('#filter-chips .chip').forEach((c) => c.classList.remove('active'));
-      chip.classList.add('active');
-      this.activeFilter = chip.dataset.filter;
-      this.renderLibrary();
+      if (chip) this._setActiveFilter(chip.dataset.filter);
+    });
+    document.getElementById('mobile-filter-chips').addEventListener('click', (e) => {
+      const chip = e.target.closest('.m-chip');
+      if (chip) this._setActiveFilter(chip.dataset.filter);
     });
 
+    document.getElementById('btn-brand-home').addEventListener('click', () => this.navigateHome());
+    document.getElementById('btn-brand-home-mobile').addEventListener('click', () => this.navigateHome());
     document.getElementById('btn-rescan').addEventListener('click', () => this.fetchLibrary(true));
     document.getElementById('btn-new-download').addEventListener('click', () => this.openDownloadModal());
+    document.getElementById('btn-mobile-download').addEventListener('click', () => this.openDownloadModal());
     document.getElementById('btn-downloads-drawer').addEventListener('click', () => this.openModal('queue-drawer'));
+    document.getElementById('btn-mobile-queue').addEventListener('click', () => this.openModal('queue-drawer'));
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-mobile-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-dir-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-health-settings').addEventListener('click', () => this.openSettingsModal());
+    document.getElementById('btn-shortcuts').addEventListener('click', () => this.openModal('shortcuts-modal'));
     document.getElementById('btn-merge-chats').addEventListener('click', () => this.openMergeModal());
+    document.getElementById('btn-mobile-merge').addEventListener('click', () => this.openMergeModal());
     document.getElementById('btn-open-local').addEventListener('click', () => document.getElementById('local-video-input').click());
+    document.getElementById('btn-mobile-local').addEventListener('click', () => document.getElementById('local-video-input').click());
+    document.getElementById('btn-empty-download').addEventListener('click', () => this.openDownloadModal());
+    document.getElementById('btn-empty-clear').addEventListener('click', () => {
+      this.searchQuery = '';
+      this.searchInput.value = '';
+      this._setActiveFilter('all');
+    });
+    document.getElementById('btn-clear-finished').addEventListener('click', () => {
+      for (const j of this.jobs) {
+        if (j.status !== 'queued' && j.status !== 'running') {
+          this.dismissedJobIds.add(j.id);
+        }
+      }
+      this.renderQueue();
+    });
 
     // Local file fallback
     document.getElementById('local-video-input').addEventListener('change', (e) => {
@@ -107,15 +171,30 @@ class StreamVaultApp {
       e.target.value = '';
     });
 
+    let dragDepth = 0;
+    const dropOverlay = document.getElementById('drop-overlay');
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragDepth++;
+        dropOverlay.classList.remove('hidden');
+      }
+    });
+    window.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.add('hidden');
+    });
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', (e) => {
       e.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.add('hidden');
       for (const file of e.dataTransfer?.files || []) {
         if (/\.(mkv|mp4|webm|m4v|mov)$/i.test(file.name)) {
           this.libraryView.classList.remove('active');
           this.watch.openLocalVideoFile(file);
         } else if (file.name.toLowerCase().endsWith('.json')) {
           if (this.watch.isActive) this.watch.openLocalChatFile(file);
+          else this.showToast('Open a video first to load a local chat file');
         }
       }
     });
@@ -133,21 +212,62 @@ class StreamVaultApp {
     // Global dropdown / keyboard shortcuts
     document.addEventListener('click', (e) => {
       if (this.openDropdownId && !e.target.closest('.card-dropdown') && !e.target.closest('.card-menu-btn')) {
-        this.openDropdownId = null;
-        document.querySelectorAll('.card-dropdown').forEach((d) => d.classList.add('hidden'));
+        this._closeAllDropdowns();
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && !this.watch.isActive && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+      const activeDialog = document.querySelector('.modal-backdrop.open, .drawer-backdrop.open');
+      if (e.key === 'Tab' && activeDialog) {
+        const focusables = Array.from(activeDialog.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])'))
+          .filter((el) => el.offsetParent !== null);
+        if (focusables.length) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
+
+      const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      if (e.key === '/' && !this.watch.isActive && !inField) {
         e.preventDefault();
         this.searchInput.focus();
+      } else if (e.key === '?' && !inField) {
+        e.preventDefault();
+        this.openModal('shortcuts-modal');
       } else if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-backdrop.open, .drawer-backdrop.open').forEach((m) => m.classList.remove('open'));
+        this._closeAllDropdowns();
+        if (activeDialog) {
+          document.querySelectorAll('.modal-backdrop.open, .drawer-backdrop.open').forEach((m) => this.closeModal(m.id));
+        }
+      }
+    });
+
+    // Confirm delete modal
+    document.getElementById('btn-confirm-delete').addEventListener('click', () => this.confirmDeleteVideo());
+
+    // Merge duration helper
+    document.getElementById('merge-duration-helper').addEventListener('change', (e) => {
+      const sec = parseFloat(e.target.value || '');
+      if (Number.isFinite(sec) && sec > 0) {
+        document.getElementById('merge-offset').value = formatTime(sec);
       }
     });
 
     // Download modal controls
     document.getElementById('btn-probe-url').addEventListener('click', () => this.probeDownloadUrl());
+    document.getElementById('dl-url').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.probeDownloadUrl();
+      }
+    });
     document.getElementById('dl-mode').addEventListener('change', () => this._syncDownloadModalFields());
     document.getElementById('btn-start-download').addEventListener('click', () => this.submitDownload());
 
@@ -181,12 +301,27 @@ class StreamVaultApp {
     this._toastTimer = setTimeout(() => this.toastEl.classList.add('hidden'), 3000);
   }
 
+  _closeAllDropdowns() {
+    this.openDropdownId = null;
+    document.querySelectorAll('.card-dropdown').forEach((d) => d.classList.add('hidden'));
+    document.querySelectorAll('.card-menu-btn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  }
+
   openModal(id) {
-    document.getElementById(id).classList.add('open');
+    this.lastFocusedEl = document.activeElement;
+    const modal = document.getElementById(id);
+    modal.classList.add('open');
+    const focusable = modal.querySelector('input:not([type="hidden"]):not(:disabled), select:not(:disabled), button:not(.modal-close):not(:disabled)');
+    if (focusable) setTimeout(() => focusable.focus(), 40);
   }
 
   closeModal(id) {
-    document.getElementById(id).classList.remove('open');
+    const modal = document.getElementById(id);
+    modal.classList.remove('open');
+    if (this.lastFocusedEl && typeof this.lastFocusedEl.focus === 'function' && document.contains(this.lastFocusedEl)) {
+      this.lastFocusedEl.focus();
+      this.lastFocusedEl = null;
+    }
   }
 
   navigateHome() {
@@ -222,6 +357,9 @@ class StreamVaultApp {
   }
 
   async fetchLibrary(showToastOnDone = false) {
+    const rescanBtn = document.getElementById('btn-rescan');
+    rescanBtn.disabled = true;
+    rescanBtn.classList.add('is-spinning');
     try {
       const res = await fetch('/api/library?rescan=1');
       const data = await res.json();
@@ -235,6 +373,9 @@ class StreamVaultApp {
       if (showToastOnDone) this.showToast(`Library synced (${this.videos.length} videos)`);
     } catch (err) {
       this.showToast(`Library scan failed: ${err.message}`);
+    } finally {
+      rescanBtn.disabled = false;
+      rescanBtn.classList.remove('is-spinning');
     }
   }
 
@@ -289,6 +430,13 @@ class StreamVaultApp {
     this.videoGrid.innerHTML = '';
 
     if (!items.length) {
+      const hasFilters = Boolean(this.searchQuery || this.activeFilter !== 'all');
+      document.getElementById('empty-title').textContent = hasFilters ? 'No matching streams' : 'No streams in your vault';
+      document.getElementById('empty-desc').textContent = hasFilters
+        ? 'Try clearing your search or switching library filters.'
+        : 'Download a YouTube or Kick livestream with live chat, or drag and drop a local video file anywhere.';
+      document.getElementById('btn-empty-clear').classList.toggle('hidden', !hasFilters);
+      document.getElementById('btn-empty-download').classList.toggle('hidden', hasFilters);
       this.emptyState.classList.remove('hidden');
       return;
     }
@@ -300,30 +448,45 @@ class StreamVaultApp {
 
   _buildVideoCard(video, compact = false) {
     const card = document.createElement('article');
-    card.className = 'video-card';
+    card.className = `video-card${compact ? ' continue-card' : ''}`;
 
     const thumbWrap = document.createElement('div');
     thumbWrap.className = 'thumb-wrap';
-    thumbWrap.onclick = () => this.openWatch(video);
+
+    const thumbBtn = document.createElement('button');
+    thumbBtn.type = 'button';
+    thumbBtn.className = 'thumb-trigger';
+    thumbBtn.setAttribute('aria-label', `Play ${video.title}`);
+    thumbBtn.onclick = () => this.openWatch(video);
 
     if (video.has_thumb) {
       const img = document.createElement('img');
       img.className = 'thumb-img';
       img.loading = 'lazy';
       img.src = `${video.thumb_url}&v=${Math.floor(video.mtime || 0)}`;
-      img.alt = video.title;
-      thumbWrap.appendChild(img);
+      img.alt = '';
+      thumbBtn.appendChild(img);
     } else {
       const fb = document.createElement('div');
       fb.className = 'thumb-fallback';
-      fb.innerHTML = '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>';
-      thumbWrap.appendChild(fb);
+      fb.innerHTML = '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>';
+      thumbBtn.appendChild(fb);
     }
+    thumbWrap.appendChild(thumbBtn);
+
+    const scrim = document.createElement('div');
+    scrim.className = 'thumb-scrim';
+    thumbWrap.appendChild(scrim);
 
     const overlay = document.createElement('div');
     overlay.className = 'thumb-overlay';
-    overlay.innerHTML = '<div class="play-circle"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z"/></svg></div>';
+    overlay.innerHTML = '<div class="play-circle"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg></div>';
     thumbWrap.appendChild(overlay);
+
+    const chatBadge = document.createElement('span');
+    chatBadge.className = `thumb-chat-badge ${video.chat ? 'has-chat' : 'no-chat'}`;
+    chatBadge.textContent = video.chat ? 'Chat' : 'No Chat';
+    thumbWrap.appendChild(chatBadge);
 
     if (video.duration > 0) {
       const durBadge = document.createElement('span');
@@ -349,8 +512,8 @@ class StreamVaultApp {
       removeBtn.type = 'button';
       removeBtn.className = 'card-remove-cw';
       removeBtn.title = 'Remove from Continue Watching';
-      removeBtn.setAttribute('aria-label', 'Remove from Continue Watching');
-      removeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+      removeBtn.setAttribute('aria-label', `Remove ${video.title} from Continue Watching`);
+      removeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
       removeBtn.onclick = (e) => {
         e.stopPropagation();
         this.clearVideoProgress(video);
@@ -365,20 +528,21 @@ class StreamVaultApp {
 
     const info = document.createElement('div');
     info.className = 'card-info';
-    info.onclick = () => this.openWatch(video);
 
-    const titleEl = document.createElement('div');
-    titleEl.className = 'card-title';
-    titleEl.textContent = video.title;
-    titleEl.title = video.name;
-    info.appendChild(titleEl);
+    const titleBtn = document.createElement('button');
+    titleBtn.type = 'button';
+    titleBtn.className = 'card-title-btn';
+    titleBtn.textContent = video.title;
+    titleBtn.title = video.name;
+    titleBtn.onclick = () => this.openWatch(video);
+    info.appendChild(titleBtn);
 
     const meta = document.createElement('div');
     meta.className = 'card-meta';
     if (compact && pos >= 5) {
       const p = document.createElement('span');
-      p.className = 'meta-pill';
-      p.textContent = `At ${formatTime(pos)}`;
+      p.className = 'meta-pill resume-pill';
+      p.textContent = `Resume ${formatTime(pos)}`;
       meta.appendChild(p);
     }
     if (video.height) {
@@ -397,48 +561,46 @@ class StreamVaultApp {
     sz.textContent = formatBytes(video.size);
     meta.appendChild(sz);
 
-    if (video.chat) {
-      const chatPill = document.createElement('span');
-      chatPill.className = 'meta-pill chat-ok';
-      chatPill.textContent = 'Chat';
-      meta.appendChild(chatPill);
-    }
-
     info.appendChild(meta);
     body.appendChild(info);
 
     if (!compact) {
       const menuBtn = document.createElement('button');
+      menuBtn.type = 'button';
       menuBtn.className = 'card-menu-btn';
       menuBtn.title = 'More options';
-      menuBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>';
+      menuBtn.setAttribute('aria-label', `More options for ${video.title}`);
+      menuBtn.setAttribute('aria-haspopup', 'menu');
+      menuBtn.setAttribute('aria-expanded', 'false');
+      menuBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>';
 
       const dropdown = document.createElement('div');
       dropdown.className = 'card-dropdown hidden';
+      dropdown.setAttribute('role', 'menu');
       dropdown.innerHTML = `
-        <button class="dropdown-item" data-act="pair">Pair Chat File</button>
-        <button class="dropdown-item" data-act="dl-chat">Download Chat for Video</button>
-        ${pos >= 5 ? '<button class="dropdown-item" data-act="clear-progress">Remove from Continue Watching</button>' : ''}
-        <button class="dropdown-item danger" data-act="delete">Delete Media</button>
+        <button type="button" role="menuitem" class="dropdown-item" data-act="pair">Pair Chat File</button>
+        <button type="button" role="menuitem" class="dropdown-item" data-act="dl-chat">Download Chat for Video</button>
+        ${pos >= 5 ? '<button type="button" role="menuitem" class="dropdown-item" data-act="clear-progress">Remove from Continue Watching</button>' : ''}
+        <button type="button" role="menuitem" class="dropdown-item danger" data-act="delete">Delete Media</button>
       `;
 
       menuBtn.onclick = (e) => {
         e.stopPropagation();
         const wasHidden = dropdown.classList.contains('hidden');
-        document.querySelectorAll('.card-dropdown').forEach((d) => d.classList.add('hidden'));
+        this._closeAllDropdowns();
         if (wasHidden) {
           dropdown.classList.remove('hidden');
+          menuBtn.setAttribute('aria-expanded', 'true');
           this.openDropdownId = video.id;
-        } else {
-          this.openDropdownId = null;
         }
       };
 
       dropdown.onclick = (e) => {
         e.stopPropagation();
-        const act = e.target.dataset.act;
-        dropdown.classList.add('hidden');
-        this.openDropdownId = null;
+        const item = e.target.closest('[data-act]');
+        if (!item) return;
+        const act = item.dataset.act;
+        this._closeAllDropdowns();
         if (act === 'pair') this.openPairModal(video);
         else if (act === 'dl-chat') this.openDownloadModal({ mode: 'chat_only', targetVideoId: video.id });
         else if (act === 'clear-progress') this.clearVideoProgress(video);
@@ -475,15 +637,38 @@ class StreamVaultApp {
     }
   }
 
-  async deleteVideo(video) {
-    const alsoChat = video.chat ? confirm(`Delete "${video.title}" and its paired chat file?`) : confirm(`Delete "${video.title}"?`);
-    if (!alsoChat) return;
-    const res = await fetch(`/api/media?id=${encodeURIComponent(video.id)}&delete_chat=${video.chat ? '1' : '0'}`, { method: 'DELETE' });
-    if (res.ok) {
-      this.showToast('Deleted from library');
-      this.fetchLibrary(false);
-    } else {
+  deleteVideo(video) {
+    this.pendingDeleteVideo = video;
+    document.getElementById('confirm-modal-message').textContent = `Delete "${video.title}" from your library?`;
+    const chatWrap = document.getElementById('confirm-chat-wrap');
+    const chatCheckbox = document.getElementById('confirm-delete-chat');
+    chatWrap.classList.toggle('hidden', !video.chat);
+    chatCheckbox.checked = Boolean(video.chat);
+    this.openModal('confirm-modal');
+  }
+
+  async confirmDeleteVideo() {
+    const video = this.pendingDeleteVideo;
+    if (!video) return;
+    const btn = document.getElementById('btn-confirm-delete');
+    const deleteChat = video.chat && document.getElementById('confirm-delete-chat').checked;
+    btn.disabled = true;
+    btn.textContent = 'Deleting...';
+    try {
+      const res = await fetch(`/api/media?id=${encodeURIComponent(video.id)}&delete_chat=${deleteChat ? '1' : '0'}`, { method: 'DELETE' });
+      if (res.ok) {
+        this.closeModal('confirm-modal');
+        this.pendingDeleteVideo = null;
+        this.showToast('Deleted from library');
+        this.fetchLibrary(false);
+      } else {
+        this.showToast('Delete failed');
+      }
+    } catch (_) {
       this.showToast('Delete failed');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Delete';
     }
   }
 
@@ -525,7 +710,11 @@ class StreamVaultApp {
     const errEl = document.getElementById('dl-error');
     const preview = document.getElementById('probe-preview');
     errEl.classList.add('hidden');
-    if (!url) return;
+    if (!url) {
+      errEl.textContent = 'Please paste a YouTube or Kick URL first.';
+      errEl.classList.remove('hidden');
+      return;
+    }
 
     const btn = document.getElementById('btn-probe-url');
     btn.disabled = true;
@@ -579,21 +768,32 @@ class StreamVaultApp {
       return;
     }
 
-    const res = await fetch('/api/downloads', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, mode, quality, format, title, target_video_id: targetVideoId }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      errEl.textContent = data.error || 'Failed to enqueue download';
+    const btn = document.getElementById('btn-start-download');
+    btn.disabled = true;
+    btn.textContent = 'Adding...';
+    try {
+      const res = await fetch('/api/downloads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, mode, quality, format, title, target_video_id: targetVideoId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || 'Failed to enqueue download';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      this.closeModal('download-modal');
+      this.openModal('queue-drawer');
+      this.fetchDownloads();
+      this.showToast('Download queued');
+    } catch (err) {
+      errEl.textContent = err.message || 'Failed to enqueue download';
       errEl.classList.remove('hidden');
-      return;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Add to Queue';
     }
-    this.closeModal('download-modal');
-    this.openModal('queue-drawer');
-    this.fetchDownloads();
-    this.showToast('Download queued');
   }
 
   async fetchDownloads() {
@@ -618,6 +818,10 @@ class StreamVaultApp {
       const activeCount = this.jobs.filter((j) => j.status === 'queued' || j.status === 'running').length;
       this.queueBadge.textContent = String(activeCount);
       this.queueBadge.classList.toggle('hidden', activeCount === 0);
+      if (this.mobileQueueBadge) {
+        this.mobileQueueBadge.textContent = String(activeCount);
+        this.mobileQueueBadge.classList.toggle('hidden', activeCount === 0);
+      }
       this.renderQueue();
     } catch (_) {}
   }
@@ -632,106 +836,132 @@ class StreamVaultApp {
     }, 1200);
   }
 
+  _createJobCard(job) {
+    const card = document.createElement('div');
+    card.className = 'job-card';
+    card.dataset.jobId = job.id;
+    card.innerHTML = `
+      <div class="job-head">
+        <div class="job-title"></div>
+        <span class="job-status"></span>
+      </div>
+      <div class="job-bar-track"><div class="job-bar-fill"></div></div>
+      <div class="job-meta">
+        <span class="job-meta-left"></span>
+        <span class="job-meta-right"></span>
+      </div>
+      <div class="form-error hidden"></div>
+      <div class="job-actions hidden">
+        <button type="button" class="btn btn-ghost btn-sm job-log-btn"></button>
+        <button type="button" class="btn btn-ghost btn-sm job-cancel-btn"></button>
+      </div>
+      <div class="job-logs hidden"></div>
+    `;
+
+    card.querySelector('.job-log-btn').onclick = () => {
+      if (this.expandedLogJobIds.has(job.id)) this.expandedLogJobIds.delete(job.id);
+      else this.expandedLogJobIds.add(job.id);
+      this.renderQueue();
+    };
+    card.querySelector('.job-cancel-btn').onclick = async () => {
+      if (this.confirmCancelJobId !== job.id) {
+        this.confirmCancelJobId = job.id;
+        this.renderQueue();
+        return;
+      }
+      this.confirmCancelJobId = null;
+      await fetch('/api/downloads/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: job.id }),
+      });
+      this.fetchDownloads();
+    };
+    return card;
+  }
+
+  _updateJobCard(card, job) {
+    card.querySelector('.job-title').textContent = job.title || job.url;
+    const status = card.querySelector('.job-status');
+    status.className = `job-status ${job.status}`;
+    status.textContent = job.status.toUpperCase();
+
+    const fill = card.querySelector('.job-bar-fill');
+    const isIndet = Boolean(job.indeterminate && job.status === 'running');
+    fill.className = `job-bar-fill${isIndet ? ' indeterminate' : ''}`;
+    const barPct = isIndet && (job.progress || 0) <= 0 ? 100 : (job.progress || 0);
+    fill.style.width = `${barPct}%`;
+
+    card.querySelector('.job-meta-left').textContent = [job.phase, job.speed, job.eta ? `ETA ${job.eta}` : ''].filter(Boolean).join(' · ');
+    card.querySelector('.job-meta-right').textContent = isIndet && (job.progress || 0) <= 0 ? 'Working...' : `${(job.progress || 0).toFixed(1)}%`;
+
+    const errEl = card.querySelector('.form-error');
+    errEl.classList.toggle('hidden', !job.error);
+    if (job.error) errEl.textContent = job.error;
+
+    const hasLogs = Array.isArray(job.logs) && job.logs.length > 0;
+    const isRunning = job.status === 'queued' || job.status === 'running';
+    const actionsEl = card.querySelector('.job-actions');
+    actionsEl.classList.toggle('hidden', !hasLogs && !isRunning);
+
+    const logBtn = card.querySelector('.job-log-btn');
+    const isExpanded = this.expandedLogJobIds.has(job.id);
+    logBtn.classList.toggle('hidden', !hasLogs);
+    if (hasLogs) {
+      logBtn.setAttribute('aria-expanded', String(isExpanded));
+      logBtn.textContent = isExpanded ? 'Hide log' : `Show log (${job.logs.length})`;
+    }
+
+    const cancelBtn = card.querySelector('.job-cancel-btn');
+    cancelBtn.classList.toggle('hidden', !isRunning);
+    if (isRunning) {
+      const isConfirming = this.confirmCancelJobId === job.id;
+      cancelBtn.className = `btn btn-sm job-cancel-btn ${isConfirming ? 'btn-danger' : 'btn-ghost'}`;
+      cancelBtn.textContent = isConfirming ? 'Confirm Cancel' : 'Cancel';
+    }
+
+    const logBox = card.querySelector('.job-logs');
+    const showLogs = hasLogs && isExpanded;
+    logBox.classList.toggle('hidden', !showLogs);
+    if (showLogs) {
+      const wasAtBottom = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 20;
+      const nextText = job.logs.join('\n');
+      if (logBox.textContent !== nextText) {
+        logBox.textContent = nextText;
+        if (wasAtBottom) logBox.scrollTop = logBox.scrollHeight;
+      }
+    }
+  }
+
   renderQueue() {
     const listEl = document.getElementById('queue-list');
-    if (!this.jobs.length) {
+    const clearBtn = document.getElementById('btn-clear-finished');
+    const visibleJobs = this.jobs.filter((j) => !this.dismissedJobIds.has(j.id));
+    const hasFinished = visibleJobs.some((j) => j.status !== 'queued' && j.status !== 'running');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !hasFinished);
+
+    if (!visibleJobs.length) {
       listEl.innerHTML = '<div class="chat-empty">No downloads in queue yet.</div>';
       return;
     }
-    listEl.innerHTML = '';
-    for (const job of this.jobs) {
-      const card = document.createElement('div');
-      card.className = 'job-card';
 
-      const head = document.createElement('div');
-      head.className = 'job-head';
-      const title = document.createElement('div');
-      title.className = 'job-title';
-      title.textContent = job.title || job.url;
-      const status = document.createElement('span');
-      status.className = `job-status ${job.status}`;
-      status.textContent = job.status.toUpperCase();
-      head.appendChild(title);
-      head.appendChild(status);
-      card.appendChild(head);
+    const emptyEl = listEl.querySelector('.chat-empty');
+    if (emptyEl) emptyEl.remove();
 
-      const bar = document.createElement('div');
-      bar.className = 'job-bar-track';
-      const fill = document.createElement('div');
-      const isIndet = Boolean(job.indeterminate && job.status === 'running');
-      fill.className = `job-bar-fill${isIndet ? ' indeterminate' : ''}`;
-      const barPct = isIndet && (job.progress || 0) <= 0 ? 100 : (job.progress || 0);
-      fill.style.width = `${barPct}%`;
-      bar.appendChild(fill);
-      card.appendChild(bar);
-
-      const meta = document.createElement('div');
-      meta.className = 'job-meta';
-      const leftSpan = document.createElement('span');
-      leftSpan.className = 'job-meta-left';
-      leftSpan.textContent = [job.phase, job.speed, job.eta ? `ETA ${job.eta}` : ''].filter(Boolean).join(' · ');
-      const rightSpan = document.createElement('span');
-      rightSpan.className = 'job-meta-right';
-      rightSpan.textContent = isIndet && (job.progress || 0) <= 0 ? 'Working...' : `${(job.progress || 0).toFixed(1)}%`;
-      meta.appendChild(leftSpan);
-      meta.appendChild(rightSpan);
-      card.appendChild(meta);
-
-      if (job.error) {
-        const err = document.createElement('div');
-        err.className = 'form-error';
-        err.textContent = job.error;
-        card.appendChild(err);
+    const visibleIds = new Set(visibleJobs.map((j) => j.id));
+    for (const existing of Array.from(listEl.children)) {
+      if (!visibleIds.has(existing.dataset.jobId)) {
+        existing.remove();
       }
+    }
 
-      const hasLogs = Array.isArray(job.logs) && job.logs.length > 0;
-      const isRunning = job.status === 'queued' || job.status === 'running';
-      if (hasLogs || isRunning) {
-        const actions = document.createElement('div');
-        actions.className = 'job-actions';
-
-        if (hasLogs) {
-          const isExpanded = this.expandedLogJobIds.has(job.id);
-          const logBtn = document.createElement('button');
-          logBtn.className = 'btn btn-ghost btn-sm';
-          logBtn.textContent = isExpanded ? 'Hide log' : `Show log (${job.logs.length})`;
-          logBtn.onclick = () => {
-            if (this.expandedLogJobIds.has(job.id)) this.expandedLogJobIds.delete(job.id);
-            else this.expandedLogJobIds.add(job.id);
-            this.renderQueue();
-          };
-          actions.appendChild(logBtn);
-        } else {
-          actions.appendChild(document.createElement('span'));
-        }
-
-        if (isRunning) {
-          const cancelBtn = document.createElement('button');
-          cancelBtn.className = 'btn btn-ghost btn-sm';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.onclick = async () => {
-            await fetch('/api/downloads/cancel', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: job.id }),
-            });
-            this.fetchDownloads();
-          };
-          actions.appendChild(cancelBtn);
-        }
-
-        card.appendChild(actions);
-
-        if (hasLogs && this.expandedLogJobIds.has(job.id)) {
-          const logBox = document.createElement('div');
-          logBox.className = 'job-logs';
-          logBox.textContent = job.logs.join('\n');
-          card.appendChild(logBox);
-          logBox.scrollTop = logBox.scrollHeight;
-        }
+    for (const job of visibleJobs) {
+      let card = listEl.querySelector(`.job-card[data-job-id="${job.id}"]`);
+      if (!card) {
+        card = this._createJobCard(job);
+        listEl.appendChild(card);
       }
-
-      listEl.appendChild(card);
+      this._updateJobCard(card, job);
     }
   }
 
@@ -740,6 +970,8 @@ class StreamVaultApp {
     this.pairingVideo = video;
     document.getElementById('pair-video-name').textContent = video.name;
     const sel = document.getElementById('pair-chat-select');
+    const emptyHint = document.getElementById('pair-empty-hint');
+    const saveBtn = document.getElementById('btn-save-pair');
     sel.innerHTML = '<option value="">-- Select chat file --</option>';
     for (const c of this.chats) {
       const opt = document.createElement('option');
@@ -748,25 +980,39 @@ class StreamVaultApp {
       sel.appendChild(opt);
     }
     sel.value = video.chat?.rel_path || '';
+    const noChats = this.chats.length === 0;
+    emptyHint.classList.toggle('hidden', !noChats);
+    saveBtn.disabled = noChats;
     this.openModal('pair-modal');
   }
 
   async savePairModal(detach) {
     if (!this.pairingVideo) return;
     const chatRel = detach ? null : (document.getElementById('pair-chat-select').value || null);
-    const res = await fetch('/api/pair-chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ video_id: this.pairingVideo.id, chat_rel_path: chatRel }),
-    });
-    if (res.ok) {
-      this.closeModal('pair-modal');
-      await this.fetchLibrary(false);
-      if (this.watch.isActive && this.watch.activeVideo?.id === this.pairingVideo.id) {
-        const updated = this.videos.find((v) => v.id === this.pairingVideo.id);
-        if (updated) await this.watch.refreshPairedChat(updated);
+    const btn = document.getElementById(detach ? 'btn-unpair-chat' : 'btn-save-pair');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = detach ? 'Detaching...' : 'Saving...';
+    try {
+      const res = await fetch('/api/pair-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ video_id: this.pairingVideo.id, chat_rel_path: chatRel }),
+      });
+      if (res.ok) {
+        this.closeModal('pair-modal');
+        await this.fetchLibrary(false);
+        if (this.watch.isActive && this.watch.activeVideo?.id === this.pairingVideo.id) {
+          const updated = this.videos.find((v) => v.id === this.pairingVideo.id);
+          if (updated) await this.watch.refreshPairedChat(updated);
+        }
+        this.showToast(detach ? 'Chat detached' : 'Chat paired');
+      } else {
+        this.showToast('Failed to update pairing');
       }
-      this.showToast(detach ? 'Chat detached' : 'Chat paired');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
     }
   }
 
@@ -774,19 +1020,34 @@ class StreamVaultApp {
     const p1 = document.getElementById('merge-part1');
     const p2 = document.getElementById('merge-part2');
     const tv = document.getElementById('merge-target-video');
+    const helper = document.getElementById('merge-duration-helper');
+    const emptyHint = document.getElementById('merge-empty-hint');
+    const runBtn = document.getElementById('btn-run-merge');
+
     document.getElementById('merge-status').classList.add('hidden');
+    document.getElementById('merge-offset').value = '';
     p1.innerHTML = '';
     p2.innerHTML = '';
     tv.innerHTML = '<option value="">Save as merged.chat.json</option>';
+    helper.innerHTML = '<option value="">-- Pick Part 1 video --</option>';
 
     for (const c of this.chats) {
       const label = `${c.name} (${formatBytes(c.size)})`;
       p1.add(new Option(label, c.rel_path));
       p2.add(new Option(label, c.rel_path));
     }
+    if (this.chats.length >= 2) p2.selectedIndex = 1;
+
     for (const v of this.videos) {
       tv.add(new Option(v.title, v.id));
+      if (v.duration > 0) {
+        helper.add(new Option(`${v.title} (${formatTime(v.duration)})`, String(Math.round(v.duration))));
+      }
     }
+
+    const tooFew = this.chats.length < 2;
+    emptyHint.classList.toggle('hidden', !tooFew);
+    runBtn.disabled = tooFew;
     this.openModal('merge-modal');
   }
 
@@ -795,28 +1056,55 @@ class StreamVaultApp {
     statusEl.classList.add('hidden');
     const part1 = document.getElementById('merge-part1').value;
     const part2 = document.getElementById('merge-part2').value;
-    const offsetSec = parseFloat(document.getElementById('merge-offset').value || '0');
+    const offsetSec = parseOffsetSeconds(document.getElementById('merge-offset').value);
     const targetVideoId = document.getElementById('merge-target-video').value || null;
 
-    const res = await fetch('/api/merge-chats', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        part1_rel_path: part1,
-        part2_rel_path: part2,
-        offset_sec: offsetSec,
-        target_video_id: targetVideoId,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      statusEl.textContent = data.error || 'Merge failed';
+    if (!part1 || !part2) {
+      statusEl.textContent = 'Select two chat files to merge.';
       statusEl.classList.remove('hidden');
       return;
     }
-    this.closeModal('merge-modal');
-    await this.fetchLibrary(false);
-    this.showToast(`Merged ${data.count.toLocaleString()} messages into ${data.rel_path}`);
+    if (part1 === part2) {
+      statusEl.textContent = 'Part 1 and Part 2 must be different chat files.';
+      statusEl.classList.remove('hidden');
+      return;
+    }
+    if (!Number.isFinite(offsetSec) || offsetSec < 0) {
+      statusEl.textContent = 'Enter a valid offset in HH:MM:SS or seconds (e.g. 2:23:24 or 8604).';
+      statusEl.classList.remove('hidden');
+      return;
+    }
+
+    const btn = document.getElementById('btn-run-merge');
+    btn.disabled = true;
+    btn.textContent = 'Merging...';
+    try {
+      const res = await fetch('/api/merge-chats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          part1_rel_path: part1,
+          part2_rel_path: part2,
+          offset_sec: offsetSec,
+          target_video_id: targetVideoId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.error || 'Merge failed';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+      this.closeModal('merge-modal');
+      await this.fetchLibrary(false);
+      this.showToast(`Merged ${data.count.toLocaleString()} messages into ${data.rel_path}`);
+    } catch (err) {
+      statusEl.textContent = err.message || 'Merge failed';
+      statusEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Merge Chats';
+    }
   }
 
   // ---------------- Settings (.env) ----------------
@@ -875,21 +1163,32 @@ class StreamVaultApp {
       YT_COOKIES_FILE: document.getElementById('set-yt-cookies-file').value.trim(),
     };
 
-    const res = await fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ env: payload }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      statusEl.textContent = data.error || 'Failed to save settings';
+    const btn = document.getElementById('btn-save-settings');
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ env: payload }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.error || 'Failed to save settings';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+      this.settings = data;
+      this.closeModal('settings-modal');
+      this.fetchLibrary(false);
+      this.showToast('Saved .env settings');
+    } catch (err) {
+      statusEl.textContent = err.message || 'Failed to save settings';
       statusEl.classList.remove('hidden');
-      return;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save Settings';
     }
-    this.settings = data;
-    this.closeModal('settings-modal');
-    this.fetchLibrary(false);
-    this.showToast('Saved .env settings');
   }
 }
 

@@ -26,11 +26,11 @@ When you download a livestream VOD to watch offline, you usually lose half the e
 
 ### Key Features
 
-- **YouTube-Style Video Library:** Automatically scans your configured `DOWNLOAD_DIR`, generates cached `480px` thumbnails (`ffmpeg`) and stream metadata (`ffprobe`), tracks resume positions, and surfaces a **Continue Watching** shelf with quick removal.
-- **Built-In Web Downloader & Queue:** Paste any **YouTube** or **Kick** URL to probe available qualities and download **Video + Live Chat**, **Chat Only**, or **Video Only** directly from the dashboard with live speed, ETA, post-processing status, expandable logs, cancellation, and optional YouTube cookie support (browser cookies including Zen/Firefox/Chrome or `cookies.txt`).
+- **Cinematic Media Library:** Automatically scans your configured `DOWNLOAD_DIR`, generates cached `480px` thumbnails (`ffmpeg`) and stream metadata (`ffprobe`), surfaces `Chat` / `No Chat` status badges, tracks resume positions, and highlights a **Continue Watching** shelf with quick removal.
+- **Built-In Web Downloader & Queue:** Paste any **YouTube** or **Kick** URL to probe available qualities and download **Video + Live Chat**, **Chat Only**, or **Video Only** directly from the dashboard with live speed, ETA, post-processing byte/elapsed-time heartbeats, expandable logs, two-click cancellation, and optional YouTube cookie support (browser cookies including Zen/Firefox/Chrome or `cookies.txt`).
 - **Strict Drive Isolation & Local Image Cache:** All media files, `.part` fragments, `TMPDIR` temp files, thumbnails, metadata, watch history, Kick avatar lookups, and cached chat images (avatars, badges, emojis/emotes) stay strictly inside `DOWNLOAD_DIR` (`<DOWNLOAD_DIR>/.osp-cache/`)—fetched once and served offline thereafter.
-- **Theater Watch View & LAN Streaming:** Smooth `HTTP 206 Partial Content` byte-range streaming for instant seeking on multi-hour 4K/1440p VODs, auto-hiding studio top HUD, **Video + Chat fullscreen**, mouse & touch-draggable split resizing (portrait and landscape), playback speed control, server-synced auto-resume, and `--lan` mode to stream over local Wi-Fi to phones and other laptops.
-- **Synchronized & Mergeable Chat Replay:** Supports raw YouTube `.live_chat.json` and Kick `.chat.json` (with chatter profile images), live **Sync offset** controls, 1-click chat pairing, **multi-part chat merging** (e.g. combining split Kick VOD chats onto a full YouTube recording), timestamp click-to-seek, and an **Images: Off/On** toggle.
+- **Theater Watch View & LAN Streaming:** Smooth `HTTP 206 Partial Content` byte-range streaming for instant seeking on multi-hour 4K/1440p VODs, auto-hiding studio top HUD, **Video + Chat fullscreen (`Full + Chat`)**, mouse, touch & keyboard-accessible split resizing (portrait and landscape), playback speed control, server-synced auto-resume, and `--lan` mode to stream over local Wi-Fi to phones and other laptops.
+- **Synchronized & Mergeable Chat Replay:** Supports raw YouTube `.live_chat.json` and Kick `.chat.json` (with chatter profile images), live **Sync offset** controls, 1-click chat pairing, **multi-part chat merging** (with `HH:MM:SS` or video-duration offset helper), timestamp click-to-seek, and an **Emotes: Off/On** toggle.
 
 ### Download Queue
 
@@ -42,7 +42,7 @@ Queue multiple YouTube or Kick downloads (Video + Chat, Chat Only, or Video Only
 
 Watch streams in a distraction-free theater view with an auto-hiding top bar, playback speed controls, server-synced resume, and real-time chat replay:
 
-<img src="assets/preview-player.jpg" alt="StreamVault Theater Player and Live Chat Replay" width="100%" />
+<img src="assets/preview-player.png" alt="StreamVault Theater Player and Live Chat Replay" width="100%" />
 
 ---
 
@@ -150,6 +150,8 @@ You can edit all of these directly from the **Settings** modal inside the web UI
 | `m` | Mute / Unmute |
 | `f` | Toggle Fullscreen |
 | `c` | Show / Hide Chat Sidebar |
+| `/` | Focus Library Search |
+| `?` | Open Keyboard Shortcuts |
 
 ## CLI Usage (Optional)
 

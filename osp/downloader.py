@@ -775,7 +775,7 @@ class DownloadManager:
             "error": "",
             "target_video_id": target_video_id,
             "output_files": [],
-            "logs": deque(maxlen=60),
+            "logs": deque(maxlen=150),
             "created_at": int(time.time() * 1000),
             "finished_at": 0,
             "cancel_event": threading.Event(),
@@ -960,7 +960,12 @@ class DownloadManager:
         with self._lock:
             job["proc"] = proc
 
-        state = {"saw_split_video": False, "media_started": False}
+        state = {
+            "saw_split_video": False,
+            "media_started": False,
+            "postproc_started_at": None,
+            "base_phase": "",
+        }
         postproc_labels = (
             ("[Merger]", "Merging video & audio...", 96.0),
             ("[VideoRemuxer]", "Remuxing media container...", 96.5),
@@ -974,6 +979,83 @@ class DownloadManager:
             ("[MoveFiles]", "Moving files to library...", 98.5),
             ("Moving file ", "Moving files to library...", 98.5),
         )
+
+        stop_monitor = threading.Event()
+        run_started_wall = time.time()
+
+        def _fmt_elapsed(sec: int) -> str:
+            m, s = divmod(max(0, sec), 60)
+            h, m = divmod(m, 60)
+            if h > 0:
+                return f"{h}h {m:02d}m {s:02d}s"
+            if m > 0:
+                return f"{m}m {s:02d}s"
+            return f"{s}s"
+
+        def _postproc_heartbeat() -> None:
+            prev_path = ""
+            prev_size = 0
+            prev_ts = 0.0
+            last_steady_log = 0.0
+            while not stop_monitor.wait(4.0):
+                if proc.poll() is not None or job["cancel_event"].is_set():
+                    break
+                started_at = state.get("postproc_started_at")
+                if not started_at:
+                    continue
+                base_phase = (state.get("base_phase") or "Post-processing").rstrip(".")
+                now_mono = time.monotonic()
+                now_wall = time.time()
+                elapsed_str = _fmt_elapsed(int(now_mono - started_at))
+
+                active_path = ""
+                active_size = 0
+                best_mtime = 0.0
+                try:
+                    with os.scandir(dest_dir) as it:
+                        for entry in it:
+                            if not entry.is_file():
+                                continue
+                            name = entry.name
+                            if name.endswith((".part", ".ytdl", ".json")):
+                                continue
+                            if ".temp." not in name and not name.lower().endswith((".mkv", ".mp4", ".webm")):
+                                continue
+                            st = entry.stat()
+                            if st.st_mtime >= run_started_wall - 2.0 and st.st_mtime >= best_mtime:
+                                best_mtime = st.st_mtime
+                                active_path = entry.path
+                                active_size = st.st_size
+                except Exception:
+                    pass
+
+                rate_str = ""
+                size_str = _format_bytes_str(active_size) if active_size > 0 else ""
+                if active_path and active_path == prev_path and prev_ts > 0 and active_size > prev_size:
+                    dt = max(0.5, now_mono - prev_ts)
+                    rate_bps = (active_size - prev_size) / dt
+                    rate_str = f"{_format_bytes_str(rate_bps)}/s"
+                    self._append_log(job, f"[postprocess] {base_phase}: {size_str} written ({rate_str} · {elapsed_str})")
+                elif now_mono - last_steady_log >= 15.0:
+                    last_steady_log = now_mono
+                    detail = f"{size_str} · {elapsed_str} elapsed" if size_str else f"{elapsed_str} elapsed"
+                    self._append_log(job, f"[postprocess] {base_phase} still running ({detail})")
+
+                if active_path:
+                    prev_path = active_path
+                    prev_size = active_size
+                    prev_ts = now_mono
+
+                with self._lock:
+                    if size_str:
+                        job["phase"] = f"{base_phase}... ({size_str} · {elapsed_str})"
+                    else:
+                        job["phase"] = f"{base_phase}... ({elapsed_str})"
+                    if rate_str:
+                        job["speed"] = rate_str
+
+        monitor_thread = threading.Thread(target=_postproc_heartbeat, name="postproc-monitor", daemon=True)
+        monitor_thread.start()
 
         try:
             while True:
@@ -996,7 +1078,11 @@ class DownloadManager:
                     pp_name = _normalize_ytdlp_field(m_pp.group(1))
                     pp_status = _normalize_ytdlp_field(m_pp.group(2))
                     if pp_name and pp_status != "finished":
-                        self._set_phase(job, f"Post-processing ({pp_name})...", min_progress=96.0)
+                        label = f"Post-processing ({pp_name})..."
+                        if state["postproc_started_at"] is None:
+                            state["postproc_started_at"] = time.monotonic()
+                        state["base_phase"] = label
+                        self._set_phase(job, label, min_progress=96.0)
                     continue
 
                 m = _YT_PROGRESS_RE.search(line)
@@ -1031,6 +1117,9 @@ class DownloadManager:
                 matched_post = False
                 for token, phase_label, min_pct in postproc_labels:
                     if token in line:
+                        if state["postproc_started_at"] is None:
+                            state["postproc_started_at"] = time.monotonic()
+                        state["base_phase"] = phase_label
                         self._set_phase(job, phase_label, min_progress=min_pct)
                         matched_post = True
                         break
@@ -1041,6 +1130,9 @@ class DownloadManager:
                     elif "[download] Destination:" in line:
                         self._set_phase(job, "Starting stream download...", indeterminate=False)
                     elif "[ffmpeg]" in line.lower():
+                        if state["postproc_started_at"] is None:
+                            state["postproc_started_at"] = time.monotonic()
+                        state["base_phase"] = "Processing media streams..."
                         self._set_phase(job, "Processing media streams...", min_progress=96.0)
                     elif ("[youtube]" in line or "[kick]" in line or "[info]" in line) and not state["media_started"]:
                         self._set_phase(job, "Extracting stream info...")
@@ -1049,6 +1141,8 @@ class DownloadManager:
 
             ret = proc.wait()
         finally:
+            stop_monitor.set()
+            monitor_thread.join(timeout=1.0)
             with self._lock:
                 job["proc"] = None
 
